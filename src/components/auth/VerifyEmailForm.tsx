@@ -12,9 +12,10 @@ const initialState: AuthActionResult = { success: false };
 
 type Props = {
   redirectTo: string;
+  campo?: boolean;
 };
 
-export function VerifyEmailForm({ redirectTo }: Props) {
+export function VerifyEmailForm({ redirectTo, campo = false }: Props) {
   const router = useRouter();
   const [resendMessage, setResendMessage] = useState<string | null>(null);
 
@@ -60,7 +61,9 @@ export function VerifyEmailForm({ redirectTo }: Props) {
             autoComplete="one-time-code"
             required
             placeholder="000000"
-            className="mt-1 w-full rounded-lg border border-[var(--border)] px-3 py-2 text-center text-lg tracking-[0.3em] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
+            className={`mt-1 w-full rounded-lg border border-[var(--border)] px-3 text-center tracking-[0.3em] outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] ${
+              campo ? "py-3 text-2xl" : "py-2 text-lg"
+            }`}
           />
         </div>
         {state.error && (
@@ -71,7 +74,11 @@ export function VerifyEmailForm({ redirectTo }: Props) {
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-lg bg-[var(--primary)] py-2.5 text-sm font-medium text-white hover:bg-[var(--primary-hover)] disabled:opacity-60"
+          className={`w-full rounded-lg font-medium text-white disabled:opacity-60 ${
+            campo
+              ? "bg-[#1b4332] py-3.5 text-base font-extrabold"
+              : "bg-[var(--primary)] py-2.5 text-sm hover:bg-[var(--primary-hover)]"
+          }`}
         >
           {pending ? "Verifica…" : "Conferma accesso"}
         </button>

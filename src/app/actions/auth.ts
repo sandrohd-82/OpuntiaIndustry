@@ -22,6 +22,7 @@ import {
   profileStatoLoginMessage,
 } from "@/lib/auth/stato-operativo";
 import { endImpersonationOnLogout } from "@/app/actions/impersonation";
+import { safePostLoginRedirect, verifyEmailPath } from "@/lib/auth/redirect-sicuro";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type {
   AuthSession2faInsert,
@@ -114,9 +115,12 @@ export async function signInWithPassword(
       return otpResult;
     }
 
+    const redirectDopoLogin = safePostLoginRedirect(
+      String(formData.get("redirect") ?? "")
+    );
     return {
       success: true,
-      redirectTo: "/verify-email",
+      redirectTo: verifyEmailPath(redirectDopoLogin),
       secondFactorMethod: "email",
     };
   } catch (error) {
@@ -151,9 +155,7 @@ async function issueTwoFaSession(userId: string, redirectRaw: string) {
     expires: expiresAt,
   });
 
-  const redirectTo = redirectRaw.startsWith("/app")
-    ? redirectRaw
-    : "/app/dashboard";
+  const redirectTo = safePostLoginRedirect(redirectRaw);
   return { success: true as const, redirectTo };
 }
 

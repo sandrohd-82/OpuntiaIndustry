@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { TWO_FA_SESSION_COOKIE } from "@/lib/auth/constants";
+import { isHaccpCampoPath, safePostLoginRedirect } from "@/lib/auth/redirect-sicuro";
 import {
   cercaLinkOspite,
   COOKIE_OSPITE_COMMERCIALISTA,
@@ -47,11 +48,7 @@ function negaLinkOspite(request: NextRequest, supabaseResponse: NextResponse) {
 }
 
 function safeAppRedirect(raw: string | null): string {
-  const path = (raw ?? "").trim();
-  if (!path.startsWith("/app")) return "/app/dashboard";
-  if (path.startsWith("//")) return "/app/dashboard";
-  if (path === VERIFY_PATH || path === "/login") return "/app/dashboard";
-  return path;
+  return safePostLoginRedirect(raw);
 }
 
 async function instrada(request: NextRequest) {
@@ -62,6 +59,11 @@ async function instrada(request: NextRequest) {
   const isAuthPage = AUTH_PATHS.includes(pathname);
   const isVerifyPage = pathname === VERIFY_PATH;
   const isAppArea = pathname.startsWith("/app");
+  const isHaccpArea = isHaccpCampoPath(pathname);
+  const isProfiloApple = pathname === "/haccp/installa/profilo";
+  if (isProfiloApple) {
+    return supabaseResponse;
+  }
   if (!user) {
     const tokenQuery = request.nextUrl.searchParams.get("accesso")?.trim() ?? "";
     const tokenCookie =
@@ -133,7 +135,7 @@ async function instrada(request: NextRequest) {
       return negaLinkOspite(request, supabaseResponse);
     }
 
-    if (isAppArea || isVerifyPage) {
+    if (isAppArea || isHaccpArea || isVerifyPage) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
       url.searchParams.set("redirect", pathname);
@@ -156,8 +158,8 @@ async function instrada(request: NextRequest) {
     ) : VERIFY_PATH;
     if (!has2faCookie) {
       const next = request.nextUrl.searchParams.get("redirect");
-      if (next?.startsWith("/app")) {
-        url.searchParams.set("redirect", next);
+      if (next?.startsWith("/app") || isHaccpCampoPath(next ?? "")) {
+        url.searchParams.set("redirect", next ?? "");
       }
     } else {
       url.searchParams.delete("redirect");
@@ -166,7 +168,7 @@ async function instrada(request: NextRequest) {
     return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }
 
-  if (user && isAppArea && !has2faCookie) {
+  if (user && (isAppArea || isHaccpArea) && !has2faCookie) {
     const url = request.nextUrl.clone();
     url.pathname = VERIFY_PATH;
     url.searchParams.set("redirect", pathname);

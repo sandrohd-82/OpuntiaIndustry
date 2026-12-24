@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { isHaccpCampoPath } from "@/lib/auth/redirect-sicuro";
 import {
   isOperatorSelfLoginAllowed,
   parseProfileStatoOperativo,
@@ -7,12 +8,14 @@ import {
 } from "@/lib/auth/stato-operativo";
 
 type Props = {
-  searchParams: Promise<{ motivo?: string }>;
+  searchParams: Promise<{ motivo?: string; redirect?: string }>;
 };
 
 export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const linkScaduto = params.motivo === "link";
+  const redirectTo = params.redirect ?? "";
+  const campo = isHaccpCampoPath(redirectTo);
   const motivo = params.motivo
     ? parseProfileStatoOperativo(params.motivo)
     : null;
@@ -20,6 +23,44 @@ export default async function LoginPage({ searchParams }: Props) {
     motivo && !isOperatorSelfLoginAllowed(motivo)
       ? profileStatoLoginMessage(motivo)
       : null;
+
+  if (campo) {
+    return (
+      <main className="min-h-[100dvh] bg-[#f4f7f5] text-slate-900">
+        <header className="bg-[#1b4332] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white">
+          <div className="mx-auto max-w-lg">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
+              HACCP Campo
+            </p>
+            <h1 className="text-xl font-extrabold">Opuntiaitalia</h1>
+            <p className="mt-1 text-sm text-emerald-100/80">
+              Stesso accesso del gestionale. Dopo la password arriva il codice email.
+            </p>
+          </div>
+        </header>
+        <div className="mx-auto max-w-lg px-4 py-5">
+          <div className="rounded-3xl bg-white p-5 shadow-sm">
+            {locked ? (
+              <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                {locked}
+              </p>
+            ) : null}
+            <LoginForm redirectTo={redirectTo} campo />
+            <p className="mt-4 text-center text-sm">
+              <Link href="/recupero-password" className="font-semibold text-[#1b4332]">
+                Password dimenticata?
+              </Link>
+            </p>
+            <p className="mt-3 text-center text-sm">
+              <Link href="/haccp-installa" className="font-semibold text-[#1b4332]">
+                Installa su iPhone o Android
+              </Link>
+            </p>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
@@ -40,7 +81,7 @@ export default async function LoginPage({ searchParams }: Props) {
           </p>
         ) : null}
         <div className="mt-6">
-          <LoginForm />
+          <LoginForm redirectTo={redirectTo} />
         </div>
         <p className="mt-4 text-center text-sm">
           <Link

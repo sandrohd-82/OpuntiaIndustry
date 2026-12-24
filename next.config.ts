@@ -39,6 +39,16 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
         ],
       },
+      {
+        source: "/haccp-campo/HaccpCampo.mobileconfig",
+        headers: [
+          { key: "Content-Type", value: "application/x-apple-aspen-config" },
+          {
+            key: "Content-Disposition",
+            value: 'attachment; filename="HaccpCampo.mobileconfig"',
+          },
+        ],
+      },
     ];
   },
 };

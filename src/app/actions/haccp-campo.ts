@@ -1,0 +1,601 @@
+"use server";
+
+import { z } from "zod";
+import { writeAuditLog } from "@/lib/audit";
+import { nomeOperatore, requireHaccpCampoAccess } from "@/lib/haccp-campo/accesso";
+import {
+  generaLottoMagazzino,
+  generaLottoProduzione,
+  generaLottoUnito,
+  giacenzaMagazzino,
+  oggiIso,
+  progressivoGiorno,
+  residuoSpedibile,
+  semilavoratoDisponibile,
+  valutaCcp,
+} from "@/lib/haccp-campo/lotti";
+import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
+import {
+  isHaccpCampoTipo,
+  registroByTipo,
+  type HaccpCampoCatalogo,
+  type HaccpCampoRegistrazione,
+  type HaccpCampoTipo,
+} from "@/lib/haccp-campo/tipi";
+import { createClient } from "@/lib/supabase/server";
+
+const payloadSchema = z.record(z.string(), z.unknown());
+
+const salvaSchema = z.object({
+  tipo: z.string(),
+  payload: payloadSchema,
+  ncNote: z.string().max(2000).optional(),
+});
+
+function testo(value: unknown): string {
+  return String(value ?? "").trim();
+}
+
+function numero(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function listaRegistrazioniInterne(): Promise<HaccpCampoRegistrazione[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("haccp_ponte_registrazioni")
+    .select(
+      "id, tipo, codice, data_lavoro, lotto, lotto_origine, esito, stato, versione, ufficiale, payload, note, nc_note, nc_esito, created_at, created_by"
+    )
+    .is("deleted_at", null)
+    .order("data_lavoro", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(2000);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => mapRegistrazione(row as Record<string, unknown>));
+}
+
+async function scriviAuditPonte(input: {
+  entityType: string;
+  entityId: string;
+  action: "create" | "update" | "soft_delete" | "restore" | "status_change" | "transfer";
+  actorId: string;
+  summary: string;
+  payload?: Record<string, unknown>;
+}) {
+  const supabase = await createClient();
+  const { error } = await supabase.from("haccp_ponte_audit_log").insert({
+    entity_type: input.entityType,
+    entity_id: input.entityId,
+    action: input.action,
+    actor_id: input.actorId,
+    summary: input.summary,
+    payload: input.payload ?? {},
+  });
+  if (error) {
+    console.error("[haccp_ponte_audit_log]", error.message);
+  }
+  await writeAuditLog({
+    entity_type: input.entityType,
+    entity_id: input.entityId,
+    action: input.action === "transfer" ? "status_change" : input.action,
+    actor_id: input.actorId,
+    summary: input.summary,
+    payload: input.payload ?? {},
+  });
+}
+
+export async function caricaHaccpCampoAction(): Promise<
+  | {
+      success: true;
+      catalogo: HaccpCampoCatalogo[];
+      registrazioni: HaccpCampoRegistrazione[];
+      operatore: string;
+    }
+  | { success: false; error: string }
+> {
+  try {
+    const { auth } = await requireHaccpCampoAccess();
+    const supabase = await createClient();
+    const [catalogoRes, registrazioni] = await Promise.all([
+      supabase
+        .from("haccp_ponte_catalogo")
+        .select("id, tipo, codice, nome, dettaglio, payload, ordine")
+        .is("deleted_at", null)
+        .order("ordine", { ascending: true }),
+      listaRegistrazioniInterne(),
+    ]);
+    if (catalogoRes.error) return { success: false, error: catalogoRes.error.message };
+    return {
+      success: true,
+      catalogo: (catalogoRes.data ?? []).map((row) =>
+        mapCatalogo(row as Record<string, unknown>)
+      ),
+      registrazioni,
+      operatore: nomeOperatore(auth),
+    };
+  } catch (error) {
+    console.error("[haccp-campo] carica", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Caricamento non riuscito.",
+    };
+  }
+}
+
+function costruisciRiga(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>,
+  esistenti: HaccpCampoRegistrazione[],
+  operatore: string
+): {
+  codice: string;
+  dataLavoro: string;
+  lotto: string;
+  lottoOrigine: string;
+  esito: string;
+  payload: Record<string, unknown>;
+  note: string;
+} {
+  const dataLavoro = testo(payload.data) || oggiIso();
+  const prog = progressivoGiorno(esistenti, tipo, dataLavoro);
+  const registro = registroByTipo(tipo);
+  const codice = `${registro?.prefisso ?? "HC"}-${dataLavoro.replace(/-/g, "")}-${String(prog).padStart(3, "0")}`;
+  const nextPayload = { ...payload, operatore, data: dataLavoro };
+
+  if (tipo === "ricevimento") {
+    const lotto = generaLottoMagazzino({
+      data: dataLavoro,
+      fornitoreId: testo(payload.fornitoreId) || "F1",
+      codMp: testo(payload.codMp) || "CLAD",
+      ddt: testo(payload.ddt),
+      progressivo: prog,
+    });
+    return {
+      codice,
+      dataLavoro,
+      lotto,
+      lottoOrigine: "",
+      esito: testo(payload.esito) || "CONFORME",
+      payload: { ...nextPayload, lottoMag: lotto },
+      note: testo(payload.note),
+    };
+  }
+
+  if (tipo === "lavaggio_taglio") {
+    const origine = testo(payload.lottoMagOrigine);
+    const pIn = numero(payload.pesoPrelevatoKg);
+    const pOut = numero(payload.pesoTagliatoKg);
+    return {
+      codice,
+      dataLavoro,
+      lotto: origine,
+      lottoOrigine: origine,
+      esito: testo(payload.esito) || "CONFORME",
+      payload: {
+        ...nextPayload,
+        scartoDespinaturaKg: Math.max(0, +(pIn - pOut).toFixed(1)),
+      },
+      note: testo(payload.motivoEsclusioneLavaggio),
+    };
+  }
+
+  if (tipo === "produzione") {
+    const origine = testo(payload.lottoMagOrigine);
+    const ricevimento = esistenti.find(
+      (r) => r.tipo === "ricevimento" && r.lotto === origine
+    );
+    const lotto = generaLottoProduzione({
+      data: dataLavoro,
+      articoloId: testo(payload.articoloId) || "A1T",
+      fornitoreId: testo(ricevimento?.payload.fornitoreId) || "F1",
+      ddt: testo(ricevimento?.payload.ddt) || "ND",
+      progressivo: prog,
+    });
+    const pIn = numero(payload.pesoIngressoKg);
+    const pOut = numero(payload.pesoFinitoKg);
+    return {
+      codice,
+      dataLavoro,
+      lotto,
+      lottoOrigine: origine,
+      esito: testo(payload.esito) || "CONFORME",
+      payload: {
+        ...nextPayload,
+        lottoProd: lotto,
+        fornitoreId: ricevimento?.payload.fornitoreId ?? "",
+        ddt: ricevimento?.payload.ddt ?? "",
+        articoloNome:
+          testo(payload.articoloNome) || testo(payload.articoloId),
+        resaPerc: pIn > 0 ? ((pOut / pIn) * 100).toFixed(1) : "0.0",
+      },
+      note: testo(payload.conservantiNote),
+    };
+  }
+
+  if (tipo === "unione_lotti") {
+    const lotto = generaLottoUnito(dataLavoro, "BLEND", prog);
+    return {
+      codice,
+      dataLavoro,
+      lotto,
+      lottoOrigine: `${testo(payload.lotto1)} + ${testo(payload.lotto2)}`,
+      esito: "CONFORME",
+      payload: {
+        ...nextPayload,
+        lottoUnito: lotto,
+        pesoTotaleKg: +(numero(payload.kg1) + numero(payload.kg2)).toFixed(1),
+      },
+      note: "",
+    };
+  }
+
+  if (tipo === "campionamento") {
+    const kg = numero(payload.pesoLottoKg);
+    const prelievi = Math.max(1, Math.ceil(kg / 50));
+    return {
+      codice,
+      dataLavoro,
+      lotto: testo(payload.lottoProd),
+      lottoOrigine: testo(payload.lottoProd),
+      esito: "CONFORME",
+      payload: {
+        ...nextPayload,
+        numPrelievi: prelievi,
+        grammiTotali: prelievi * 100,
+      },
+      note: testo(payload.notePrelievo),
+    };
+  }
+
+  if (tipo === "referto") {
+    const camp = esistenti.find((r) => r.id === testo(payload.campionamentoId));
+    return {
+      codice,
+      dataLavoro,
+      lotto: camp?.lotto ?? "",
+      lottoOrigine: camp?.codice ?? "",
+      esito: testo(payload.esitoPhEur),
+      payload: {
+        ...nextPayload,
+        lottoProd: camp?.lotto ?? "",
+        dataCampionamento: camp?.dataLavoro ?? "",
+      },
+      note: "",
+    };
+  }
+
+  if (tipo === "termoigro") {
+    return {
+      codice,
+      dataLavoro,
+      lotto: testo(payload.lottoQuarantena),
+      lottoOrigine: "",
+      esito: testo(payload.statoLotto),
+      payload: nextPayload,
+      note: testo(payload.note),
+    };
+  }
+
+  if (tipo === "spedizione") {
+    return {
+      codice,
+      dataLavoro,
+      lotto: testo(payload.lottoProd),
+      lottoOrigine: testo(payload.lottoProd),
+      esito: testo(payload.coaAllegato) === "SI" ? "CONFORME" : "NON CONFORME",
+      payload: nextPayload,
+      note: "",
+    };
+  }
+
+  if (tipo === "pnc") {
+    return {
+      codice,
+      dataLavoro,
+      lotto: testo(payload.lottoRiferimento),
+      lottoOrigine: "",
+      esito: testo(payload.statoPnc) || "APERTA",
+      payload: nextPayload,
+      note: testo(payload.descrizione),
+    };
+  }
+
+  if (tipo === "scarto") {
+    return {
+      codice,
+      dataLavoro,
+      lotto: "",
+      lottoOrigine: testo(payload.fornitoreId),
+      esito: "REGISTRATO",
+      payload: nextPayload,
+      note: testo(payload.destinazione),
+    };
+  }
+
+  if (tipo === "triturazione") {
+    const setacci = testo(payload.controlloSetacciMagneti);
+    return {
+      codice,
+      dataLavoro,
+      lotto: testo(payload.lottoProd),
+      lottoOrigine: testo(payload.lottoProd),
+      esito: setacci.toLowerCase().includes("anomalia") ? "NON CONFORME" : "CONFORME",
+      payload: nextPayload,
+      note: "",
+    };
+  }
+
+  const lotto =
+    testo(payload.lottoProd) ||
+    testo(payload.lottoMagOrigine) ||
+    testo(payload.lottoRiferimento) ||
+    testo(payload.lottoQuarantena);
+  return {
+    codice,
+    dataLavoro,
+    lotto,
+    lottoOrigine: testo(payload.lottoMagOrigine),
+    esito: testo(payload.esito) || "CONFORME",
+    payload: nextPayload,
+    note: testo(payload.note),
+  };
+}
+
+function validaRegole(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>,
+  esistenti: HaccpCampoRegistrazione[]
+): string | null {
+  if (tipo === "lavaggio_taglio") {
+    const lotto = testo(payload.lottoMagOrigine);
+    const giac = giacenzaMagazzino(esistenti, lotto);
+    if (numero(payload.pesoPrelevatoKg) > giac.residuoKg) {
+      return `Peso superiore alla giacenza residua (${giac.residuoKg} kg).`;
+    }
+    if (payload.lavaggioEscluso === true && !testo(payload.motivoEsclusioneLavaggio)) {
+      return "Per escludere il lavaggio serve il riferimento della richiesta scritta del cliente.";
+    }
+  }
+  if (tipo === "produzione") {
+    const lotto = testo(payload.lottoMagOrigine);
+    const semi = semilavoratoDisponibile(esistenti, lotto);
+    if (!semi.hasLavaggio) {
+      return "Registra prima il lavaggio/taglio di questo lotto magazzino.";
+    }
+    if (numero(payload.pesoIngressoKg) > semi.residuoKg) {
+      return `Semilavorato superiore al disponibile (${semi.residuoKg} kg).`;
+    }
+  }
+  if (tipo === "triturazione") {
+    const lotto = testo(payload.lottoProd);
+    const prod = esistenti.find((r) => r.tipo === "produzione" && r.lotto === lotto);
+    if (!prod) return "Lotto di produzione non trovato.";
+    const gia = esistenti
+      .filter((r) => r.tipo === "triturazione" && r.lotto === lotto)
+      .reduce((acc, r) => acc + numero(r.payload.pesoIngressoKg), 0);
+    const disponibile = numero(prod.payload.pesoFinitoKg) - gia;
+    if (numero(payload.pesoIngressoKg) > disponibile + 0.05) {
+      return `Peso superiore al finito disponibile (${disponibile.toFixed(1)} kg).`;
+    }
+  }
+  if (tipo === "unione_lotti") {
+    if (testo(payload.lotto1) === testo(payload.lotto2)) {
+      return "Seleziona due lotti diversi.";
+    }
+  }
+  if (tipo === "spedizione") {
+    const lotto = testo(payload.lottoProd);
+    const residuo = residuoSpedibile(esistenti, lotto);
+    if (numero(payload.kgSpediti) > residuo + 0.05) {
+      return `Kg superiori al residuo spedibile (${residuo} kg).`;
+    }
+  }
+  if (tipo === "referto") {
+    const camp = esistenti.find((r) => r.id === testo(payload.campionamentoId));
+    if (!camp) return "Campionamento non trovato.";
+    if (testo(payload.data) < camp.dataLavoro) {
+      return "La data del referto non può precedere il campionamento.";
+    }
+  }
+  return null;
+}
+
+export async function salvaHaccpCampoAction(input: {
+  tipo: string;
+  payload: Record<string, unknown>;
+  ncNote?: string;
+}): Promise<
+  | { success: true; registrazione: HaccpCampoRegistrazione; avviso?: string }
+  | { success: false; error: string }
+> {
+  try {
+    const parsed = salvaSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false, error: "Dati non validi." };
+    }
+    if (!isHaccpCampoTipo(parsed.data.tipo)) {
+      return { success: false, error: "Registro sconosciuto." };
+    }
+    const tipo = parsed.data.tipo;
+    const registro = registroByTipo(tipo);
+    if (!registro) return { success: false, error: "Registro sconosciuto." };
+
+    for (const campo of registro.campi) {
+      if (!campo.required) continue;
+      const value = parsed.data.payload[campo.key];
+      if (campo.kind === "checkbox") continue;
+      if (value === undefined || value === null || String(value).trim() === "") {
+        return { success: false, error: `Campo obbligatorio: ${campo.label}.` };
+      }
+    }
+
+    const { auth } = await requireHaccpCampoAccess();
+    const esistenti = await listaRegistrazioniInterne();
+    const regola = validaRegole(tipo, parsed.data.payload, esistenti);
+    if (regola) return { success: false, error: regola };
+
+    const allarmi = valutaCcp(tipo, parsed.data.payload);
+    const ncNote = (parsed.data.ncNote ?? "").trim();
+    if (allarmi.length > 0 && !ncNote) {
+      return {
+        success: false,
+        error: `${allarmi.join(" · ")}. Inserisci la nota di non conformità.`,
+      };
+    }
+
+    const operatore = nomeOperatore(auth);
+    const riga = costruisciRiga(tipo, parsed.data.payload, esistenti, operatore);
+    if (allarmi.length > 0) {
+      riga.esito = "NON CONFORME";
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("haccp_ponte_registrazioni")
+      .insert({
+        tipo,
+        codice: riga.codice,
+        data_lavoro: riga.dataLavoro,
+        lotto: riga.lotto,
+        lotto_origine: riga.lottoOrigine,
+        esito: riga.esito,
+        stato: "approvato",
+        versione: 1,
+        ufficiale: true,
+        payload: riga.payload,
+        note: riga.note,
+        nc_note: ncNote || allarmi.join(" · "),
+        nc_esito: allarmi.length > 0 || riga.esito === "NON CONFORME" ? "aperta" : "",
+        created_by: auth.userId,
+        updated_by: auth.userId,
+      })
+      .select(
+        "id, tipo, codice, data_lavoro, lotto, lotto_origine, esito, stato, versione, ufficiale, payload, note, nc_note, nc_esito, created_at, created_by"
+      )
+      .single();
+
+    if (error || !data) {
+      return { success: false, error: error?.message ?? "Salvataggio non riuscito." };
+    }
+
+    const registrazione = mapRegistrazione(data as Record<string, unknown>);
+    await scriviAuditPonte({
+      entityType: "haccp_ponte_registrazioni",
+      entityId: registrazione.id,
+      action: "create",
+      actorId: auth.userId,
+      summary: `Registrato ${registro.titolo} ${registrazione.codice} del ${registrazione.dataLavoro}`,
+      payload: { tipo, lotto: registrazione.lotto, esito: registrazione.esito },
+    });
+
+    if (registrazione.esito === "NON CONFORME" && tipo !== "pnc") {
+      await supabase.from("haccp_ponte_registrazioni").insert({
+        tipo: "pnc",
+        codice: `PNC-${riga.dataLavoro.replace(/-/g, "")}-${String(progressivoGiorno(esistenti, "pnc", riga.dataLavoro)).padStart(3, "0")}`,
+        data_lavoro: riga.dataLavoro,
+        lotto: registrazione.lotto,
+        lotto_origine: registrazione.codice,
+        esito: "APERTA",
+        stato: "approvato",
+        versione: 1,
+        ufficiale: true,
+        payload: {
+          data: riga.dataLavoro,
+          lottoRiferimento: registrazione.lotto,
+          tipoNc: allarmi[0] || `Non conformità ${registro.titolo}`,
+          descrizione: ncNote || allarmi.join(" · ") || registrazione.esito,
+          azioneCorrettiva: "Lotto da segregare e verificare.",
+          statoPnc: "APERTA",
+          operatore,
+        },
+        note: ncNote,
+        nc_note: ncNote || allarmi.join(" · "),
+        nc_esito: "aperta",
+        created_by: auth.userId,
+        updated_by: auth.userId,
+      });
+    }
+
+    return {
+      success: true,
+      registrazione,
+      avviso: allarmi.length > 0 ? allarmi.join(" · ") : undefined,
+    };
+  } catch (error) {
+    console.error("[haccp-campo] salva", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Salvataggio non riuscito.",
+    };
+  }
+}
+
+export async function chiudiHaccpCampoAction(
+  id: string
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return { success: false, error: "Registrazione non valida." };
+    const { auth } = await requireHaccpCampoAccess();
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("haccp_ponte_registrazioni")
+      .update({
+        stato: "chiuso",
+        updated_by: auth.userId,
+      })
+      .eq("id", parsed.data)
+      .is("deleted_at", null);
+    if (error) return { success: false, error: error.message };
+    await scriviAuditPonte({
+      entityType: "haccp_ponte_registrazioni",
+      entityId: parsed.data,
+      action: "status_change",
+      actorId: auth.userId,
+      summary: "Registrazione HACCP Campo chiusa",
+      payload: { stato: "chiuso" },
+    });
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Chiusura non riuscita.",
+    };
+  }
+}
+
+export async function archiviaHaccpCampoAction(
+  id: string
+): Promise<{ success: true } | { success: false; error: string }> {
+  try {
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return { success: false, error: "Registrazione non valida." };
+    const { auth } = await requireHaccpCampoAccess();
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("haccp_ponte_registrazioni")
+      .update({
+        deleted_at: new Date().toISOString(),
+        deleted_by: auth.userId,
+        updated_by: auth.userId,
+      })
+      .eq("id", parsed.data)
+      .is("deleted_at", null);
+    if (error) return { success: false, error: error.message };
+    await scriviAuditPonte({
+      entityType: "haccp_ponte_registrazioni",
+      entityId: parsed.data,
+      action: "soft_delete",
+      actorId: auth.userId,
+      summary: "Registrazione HACCP Campo archiviata (soft delete)",
+    });
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Archiviazione non riuscita.",
+    };
+  }
+}

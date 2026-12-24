@@ -1,0 +1,268 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { salvaHaccpCampoAction, archiviaHaccpCampoAction } from "@/app/actions/haccp-campo";
+import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
+import {
+  giacenzaMagazzino,
+  oggiIso,
+  residuoSpedibile,
+  semilavoratoDisponibile,
+} from "@/lib/haccp-campo/lotti";
+import {
+  registroByTipo,
+  type HaccpCampoCampo,
+  type HaccpCampoTipo,
+} from "@/lib/haccp-campo/tipi";
+
+function defaultValue(campo: HaccpCampoCampo): string | boolean {
+  if (campo.kind === "checkbox") return false;
+  if (campo.kind === "date") return oggiIso();
+  if (campo.kind === "time") return campo.key.toLowerCase().includes("fine") ? "18:00" : "08:00";
+  if (campo.key === "fifoOre") return "48";
+  if (campo.key === "esito") return "CONFORME";
+  if (campo.key === "codMp") return "CLAD";
+  if (campo.key === "coaAllegato") return "SI";
+  if (campo.key === "statoLotto") return "IN QUARANTENA";
+  if (campo.key === "statoPnc") return "APERTA";
+  if (campo.key === "controlloSetacciMagneti") return "Conformi";
+  if (campo.key === "esitoPhEur") return "CONFORME Ph. Eur. 5.1.8 Tab. C";
+  if (campo.key === "postazione") {
+    return "Postazioni Esche Esterno 01-08 + Lampade UV Interno 01-04";
+  }
+  if (campo.key === "rilevazione") {
+    return "Nessuna traccia di roditori o infestanti delle derrate";
+  }
+  return "";
+}
+
+export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
+  const registro = registroByTipo(tipo)!;
+  const { catalogo, registrazioni, loading, error, refresh } = useHaccpCampo();
+  const [values, setValues] = useState<Record<string, string | boolean>>(() => {
+    const init: Record<string, string | boolean> = {};
+    for (const campo of registro.campi) init[campo.key] = defaultValue(campo);
+    return init;
+  });
+  const [ncNote, setNcNote] = useState("");
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const lottiMagazzino = useMemo(
+    () =>
+      registrazioni
+        .filter((r) => r.tipo === "ricevimento")
+        .map((r) => ({
+          value: r.lotto,
+          label: `${r.lotto} · residuo ${giacenzaMagazzino(registrazioni, r.lotto).residuoKg} kg`,
+        })),
+    [registrazioni]
+  );
+  const lottiProduzione = useMemo(
+    () =>
+      registrazioni
+        .filter((r) => r.tipo === "produzione" || r.tipo === "unione_lotti")
+        .map((r) => ({ value: r.lotto, label: r.lotto })),
+    [registrazioni]
+  );
+  const lottiTriturati = useMemo(
+    () =>
+      registrazioni
+        .filter((r) => r.tipo === "triturazione")
+        .filter((r, idx, arr) => arr.findIndex((x) => x.lotto === r.lotto) === idx)
+        .map((r) => ({
+          value: r.lotto,
+          label: `${r.lotto} · ${residuoSpedibile(registrazioni, r.lotto)} kg`,
+        })),
+    [registrazioni]
+  );
+  const campionamenti = useMemo(
+    () =>
+      registrazioni
+        .filter((r) => r.tipo === "campionamento")
+        .map((r) => ({
+          value: r.id,
+          label: `${r.codice} · ${r.lotto} · ${r.dataLavoro}`,
+        })),
+    [registrazioni]
+  );
+
+  if (loading) return <p className="text-sm text-slate-500">Caricamento…</p>;
+  if (error) return <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">{error}</p>;
+
+  const lista = registrazioni.filter((r) => r.tipo === tipo);
+  const lottoMag = String(values.lottoMagOrigine ?? "");
+  const giac = lottoMag ? giacenzaMagazzino(registrazioni, lottoMag) : null;
+  const semi = lottoMag ? semilavoratoDisponibile(registrazioni, lottoMag) : null;
+
+  function optionsFor(campo: HaccpCampoCampo) {
+    if (campo.options) return campo.options;
+    if (campo.catalogo) {
+      return catalogo
+        .filter((c) => c.tipo === campo.catalogo)
+        .map((c) => ({
+          value: campo.catalogoValue === "nome" ? c.nome : c.codice,
+          label: c.dettaglio ? `${c.nome} · ${c.dettaglio}` : c.nome,
+        }));
+    }
+    if (campo.fromLotti === "magazzino") return lottiMagazzino;
+    if (campo.fromLotti === "produzione") return lottiProduzione;
+    if (campo.fromLotti === "triturato") return lottiTriturati;
+    if (campo.fromLotti === "campionamento") return campionamenti;
+    return [];
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setPending(true);
+    setMessage(null);
+    const payload: Record<string, unknown> = {};
+    for (const campo of registro.campi) {
+      const raw = values[campo.key];
+      if (campo.kind === "checkbox") payload[campo.key] = raw === true;
+      else if (campo.kind === "number") payload[campo.key] = raw === "" ? "" : Number(raw);
+      else payload[campo.key] = raw;
+    }
+    const res = await salvaHaccpCampoAction({ tipo, payload, ncNote });
+    setPending(false);
+    if (!res.success) {
+      setMessage(res.error);
+      return;
+    }
+    setMessage(
+      res.avviso
+        ? `Salvato ${res.registrazione.codice}. ${res.avviso}`
+        : `Salvato ${res.registrazione.codice}. Storico ufficiale aggiornato.`
+    );
+    setNcNote("");
+    await refresh();
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+          {registro.sop}
+        </p>
+        <h2 className="text-xl font-extrabold">{registro.titolo}</h2>
+        <p className="text-sm text-slate-500">{registro.sottotitolo}</p>
+      </div>
+
+      {giac ? (
+        <p className="rounded-2xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-950">
+          Giacenza lotto: {giac.residuoKg} kg
+          {semi ? ` · Semilavorato disponibile: ${semi.residuoKg} kg` : ""}
+        </p>
+      ) : null}
+
+      <form onSubmit={onSubmit} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
+        {registro.campi.map((campo) => {
+          const options = campo.kind === "select" ? optionsFor(campo) : [];
+          return (
+            <label key={campo.key} className="block">
+              <span className="mb-1 block text-xs font-bold text-slate-700">{campo.label}</span>
+              {campo.kind === "textarea" ? (
+                <textarea
+                  value={String(values[campo.key] ?? "")}
+                  onChange={(e) => setValues((p) => ({ ...p, [campo.key]: e.target.value }))}
+                  required={campo.required}
+                  rows={3}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
+                />
+              ) : campo.kind === "select" ? (
+                <select
+                  value={String(values[campo.key] ?? "")}
+                  onChange={(e) => setValues((p) => ({ ...p, [campo.key]: e.target.value }))}
+                  required={campo.required}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
+                >
+                  <option value="">Seleziona…</option>
+                  {options.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              ) : campo.kind === "checkbox" ? (
+                <input
+                  type="checkbox"
+                  checked={values[campo.key] === true}
+                  onChange={(e) => setValues((p) => ({ ...p, [campo.key]: e.target.checked }))}
+                  className="h-5 w-5"
+                />
+              ) : (
+                <input
+                  type={campo.kind}
+                  step={campo.step}
+                  value={String(values[campo.key] ?? "")}
+                  onChange={(e) => setValues((p) => ({ ...p, [campo.key]: e.target.value }))}
+                  required={campo.required}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
+                />
+              )}
+            </label>
+          );
+        })}
+
+        <label className="block">
+          <span className="mb-1 block text-xs font-bold text-slate-700">
+            Nota non conformità / azione correttiva
+          </span>
+          <textarea
+            value={ncNote}
+            onChange={(e) => setNcNote(e.target.value)}
+            rows={2}
+            placeholder="Obbligatoria se un CCP è fuori limite"
+            className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
+          />
+        </label>
+
+        {message ? (
+          <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm font-semibold">{message}</p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={pending}
+          className="w-full rounded-2xl bg-[#1b4332] py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
+        >
+          {pending ? "Salvataggio…" : "Salva registrazione ufficiale"}
+        </button>
+      </form>
+
+      <section className="space-y-2">
+        <h3 className="text-sm font-extrabold">Storico del registro</h3>
+        {lista.length === 0 ? (
+          <p className="rounded-2xl bg-white p-4 text-sm text-slate-500">Nessuna riga ancora.</p>
+        ) : (
+          lista.map((r) => (
+            <article key={r.id} className="rounded-2xl bg-white p-3 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-bold text-emerald-800">{r.codice}</p>
+                  <p className="text-sm font-semibold">{r.lotto || r.dataLavoro}</p>
+                  <p className="text-xs text-slate-500">
+                    {r.dataLavoro} · {r.esito} · v{r.versione} · {r.stato}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="text-[11px] font-bold text-slate-400"
+                  onClick={async () => {
+                    if (!confirm("Archiviare questa registrazione? Resta nello storico, non viene cancellata.")) {
+                      return;
+                    }
+                    await archiviaHaccpCampoAction(r.id);
+                    await refresh();
+                  }}
+                >
+                  Archivia
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </section>
+    </div>
+  );
+}
