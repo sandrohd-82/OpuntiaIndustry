@@ -5,8 +5,6 @@ import { isAdminLikeProfile, isUnrestrictedSuperadmin } from "@/lib/auth/roles";
 export async function requireHaccpCampoAccess() {
   const auth = await getAuthContext();
   if (!auth) redirect("/login?redirect=/haccp");
-  if (auth.mustEnrollTotp) redirect("/primo-accesso/2fa");
-  if (!auth.isSecondFactorVerified) redirect("/verify-email?redirect=/haccp");
 
   if (isUnrestrictedSuperadmin(auth) || isAdminLikeProfile(auth.profile)) {
     return { auth };

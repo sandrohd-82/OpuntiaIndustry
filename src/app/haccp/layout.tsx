@@ -4,7 +4,7 @@ import { nomeOperatore, requireHaccpCampoAccess } from "@/lib/haccp-campo/access
 
 export const metadata: Metadata = {
   title: "HACCP Campo — Opuntiaitalia",
-  description: "Registri ufficiali di campo, stesso accesso del gestionale",
+  description: "Registri di campo in prova, accesso con email e password del gestionale",
   manifest: "/haccp-campo.webmanifest",
   appleWebApp: {
     capable: true,

@@ -22,7 +22,11 @@ import {
   profileStatoLoginMessage,
 } from "@/lib/auth/stato-operativo";
 import { endImpersonationOnLogout } from "@/app/actions/impersonation";
-import { safePostLoginRedirect, verifyEmailPath } from "@/lib/auth/redirect-sicuro";
+import {
+  isHaccpCampoPath,
+  safePostLoginRedirect,
+  verifyEmailPath,
+} from "@/lib/auth/redirect-sicuro";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 import type {
   AuthSession2faInsert,
@@ -110,14 +114,22 @@ export async function signInWithPassword(
       esito: "successo",
     });
 
+    const redirectDopoLogin = safePostLoginRedirect(
+      String(formData.get("redirect") ?? "")
+    );
+
+    if (isHaccpCampoPath(redirectDopoLogin)) {
+      return {
+        success: true,
+        redirectTo: redirectDopoLogin,
+      };
+    }
+
     const otpResult = await sendEmailOtp("accesso");
     if (!otpResult.success) {
       return otpResult;
     }
 
-    const redirectDopoLogin = safePostLoginRedirect(
-      String(formData.get("redirect") ?? "")
-    );
     return {
       success: true,
       redirectTo: verifyEmailPath(redirectDopoLogin),

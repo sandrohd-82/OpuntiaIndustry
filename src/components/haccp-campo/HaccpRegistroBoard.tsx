@@ -132,7 +132,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     setMessage(
       res.avviso
         ? `Salvato ${res.registrazione.codice}. ${res.avviso}`
-        : `Salvato ${res.registrazione.codice}. Storico ufficiale aggiornato.`
+        : `Salvato ${res.registrazione.codice}. Dati di test aggiornati.`
     );
     setNcNote("");
     await refresh();

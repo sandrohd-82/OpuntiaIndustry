@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { oggiIso } from "@/lib/haccp-campo/lotti";
+import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
 import { HACCP_CAMPO_REGISTRI } from "@/lib/haccp-campo/tipi";
 
 export function HaccpCampoHome() {
@@ -14,7 +15,13 @@ export function HaccpCampoHome() {
   );
 
   if (loading) {
-    return <p className="text-sm text-slate-500">Caricamento registri ufficiali…</p>;
+    return (
+      <p className="text-sm text-slate-500">
+        {HACCP_CAMPO_MODALITA_TEST
+          ? "Caricamento registri di test…"
+          : "Caricamento registri ufficiali…"}
+      </p>
+    );
   }
   if (error) {
     return <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">{error}</p>;
@@ -28,7 +35,10 @@ export function HaccpCampoHome() {
         </p>
         <p className="mt-1 text-2xl font-extrabold">{oggi.split("-").reverse().join("/")}</p>
         <p className="mt-2 text-sm text-emerald-50">
-          {delGiorno.length} registrazioni ufficiali salvate sul database.
+          {delGiorno.length}{" "}
+          {HACCP_CAMPO_MODALITA_TEST
+            ? "registrazioni di test salvate sul database."
+            : "registrazioni ufficiali salvate sul database."}
         </p>
       </section>
 

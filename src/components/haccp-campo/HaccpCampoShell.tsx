@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { signOut } from "@/app/actions/auth";
 import { HaccpCampoProvider, useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { HaccpCampoPwa } from "@/components/haccp-campo/HaccpCampoPwa";
+import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
 
 const NAV = [
   { href: "/haccp", label: "Oggi", match: (p: string) => p === "/haccp" },
@@ -32,6 +33,11 @@ function ShellInner({
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
               HACCP Campo
             </p>
+            {HACCP_CAMPO_MODALITA_TEST ? (
+              <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                Area di test
+              </p>
+            ) : null}
             <h1 className="truncate text-base font-extrabold">Opuntiaitalia</h1>
             <p className="truncate text-[11px] text-emerald-100/80">{operatore}</p>
           </div>

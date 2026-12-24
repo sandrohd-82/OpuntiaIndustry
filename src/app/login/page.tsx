@@ -34,7 +34,10 @@ export default async function LoginPage({ searchParams }: Props) {
             </p>
             <h1 className="text-xl font-extrabold">Opuntiaitalia</h1>
             <p className="mt-1 text-sm text-emerald-100/80">
-              Stesso accesso del gestionale. Dopo la password arriva il codice email.
+              Area di test. Accesso con email e password del gestionale.
+            </p>
+            <p className="mt-1 text-[11px] font-bold uppercase tracking-wider text-amber-200">
+              Modalità test
             </p>
           </div>
         </header>

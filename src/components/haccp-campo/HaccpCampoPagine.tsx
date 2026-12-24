@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { azzeraHaccpCampoTestAction } from "@/app/actions/haccp-campo";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
+import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
 import { HACCP_CAMPO_REGISTRI, HACCP_CAMPO_SOP } from "@/lib/haccp-campo/tipi";
 
 export function HaccpRegistraMenu() {
@@ -46,7 +48,9 @@ export function HaccpStoricoBoard() {
     <div className="space-y-3">
       <h2 className="text-xl font-extrabold">Storico giornate</h2>
       <p className="text-sm text-slate-500">
-        Queste registrazioni sono lo storico ufficiale e resteranno recuperabili per il gestionale.
+        {HACCP_CAMPO_MODALITA_TEST
+          ? "Queste registrazioni sono di test e si possono azzerare a fine collaudo."
+          : "Queste registrazioni sono lo storico ufficiale e resteranno recuperabili per il gestionale."}
       </p>
       <Link href="/haccp/lotti" className="block rounded-2xl bg-[#1b4332] p-4 text-sm font-bold text-white">
         Cerca rintracciabilità lotto
@@ -140,7 +144,16 @@ export function HaccpSopBoard() {
   );
 }
 
-export function HaccpAltroBoard() {
+export function HaccpAltroBoard({
+  puoAzzerareTest = false,
+}: {
+  puoAzzerareTest?: boolean;
+}) {
+  const { refresh } = useHaccpCampo();
+  const [conferma, setConferma] = useState("");
+  const [pending, setPending] = useState(false);
+  const [esito, setEsito] = useState<string | null>(null);
+
   return (
     <div className="space-y-3">
       <h2 className="text-xl font-extrabold">Altro</h2>
@@ -154,10 +167,48 @@ export function HaccpAltroBoard() {
         Rintracciabilità lotti
       </Link>
       <p className="rounded-2xl bg-white p-4 text-sm text-slate-600 shadow-sm">
-        Lo storico resta nel database OpuntiaIndustry. Quando il gestionale sarà completo,
-        le stesse registrazioni verranno trasferite nelle cartelle definitive senza perdere
-        l&apos;origine.
+        {HACCP_CAMPO_MODALITA_TEST
+          ? "Area di test: puoi registrare anche i carichi. I dati restano di prova finché non chiudiamo il collaudo."
+          : "Lo storico resta nel database OpuntiaIndustry. Quando il gestionale sarà completo, le stesse registrazioni verranno trasferite nelle cartelle definitive senza perdere l'origine."}
       </p>
+      {puoAzzerareTest && HACCP_CAMPO_MODALITA_TEST ? (
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <p className="text-sm font-extrabold">Azzera dati di test</p>
+          <p className="mt-1 text-xs text-slate-500">
+            Archivia registrazioni e allegati di prova e svuota i file. Il catalogo e
+            l&apos;audit restano. Scrivi AZZERA TEST per confermare.
+          </p>
+          <input
+            value={conferma}
+            onChange={(e) => setConferma(e.target.value)}
+            placeholder="AZZERA TEST"
+            className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
+          />
+          <button
+            type="button"
+            disabled={pending}
+            className="mt-3 w-full rounded-2xl bg-amber-700 py-3 text-sm font-extrabold text-white disabled:opacity-60"
+            onClick={async () => {
+              setPending(true);
+              setEsito(null);
+              const res = await azzeraHaccpCampoTestAction(conferma);
+              setPending(false);
+              if (!res.success) {
+                setEsito(res.error);
+                return;
+              }
+              setConferma("");
+              setEsito(
+                `Azzerati ${res.registrazioni} registrazioni, ${res.allegati} allegati, ${res.file} file.`
+              );
+              await refresh();
+            }}
+          >
+            {pending ? "Azzeramento…" : "Azzera dati di test"}
+          </button>
+          {esito ? <p className="mt-2 text-sm font-semibold">{esito}</p> : null}
+        </section>
+      ) : null}
     </div>
   );
 }

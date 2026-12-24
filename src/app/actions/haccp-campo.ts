@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
+import { isUnrestrictedSuperadmin } from "@/lib/auth/roles";
 import { nomeOperatore, requireHaccpCampoAccess } from "@/lib/haccp-campo/accesso";
+import {
+  HACCP_CAMPO_MODALITA_TEST,
+  haccpCampoUfficiale,
+} from "@/lib/haccp-campo/ambiente";
 import {
   generaLottoMagazzino,
   generaLottoProduzione,
@@ -22,7 +27,7 @@ import {
   type HaccpCampoRegistrazione,
   type HaccpCampoTipo,
 } from "@/lib/haccp-campo/tipi";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const payloadSchema = z.record(z.string(), z.unknown());
 
@@ -463,7 +468,7 @@ export async function salvaHaccpCampoAction(input: {
         esito: riga.esito,
         stato: "approvato",
         versione: 1,
-        ufficiale: true,
+        ufficiale: haccpCampoUfficiale(),
         payload: riga.payload,
         note: riga.note,
         nc_note: ncNote || allarmi.join(" · "),
@@ -486,8 +491,15 @@ export async function salvaHaccpCampoAction(input: {
       entityId: registrazione.id,
       action: "create",
       actorId: auth.userId,
-      summary: `Registrato ${registro.titolo} ${registrazione.codice} del ${registrazione.dataLavoro}`,
-      payload: { tipo, lotto: registrazione.lotto, esito: registrazione.esito },
+      summary: `Registrato ${registro.titolo} ${registrazione.codice} del ${registrazione.dataLavoro}${
+        haccpCampoUfficiale() ? "" : " [TEST]"
+      }`,
+      payload: {
+        tipo,
+        lotto: registrazione.lotto,
+        esito: registrazione.esito,
+        ufficiale: haccpCampoUfficiale(),
+      },
     });
 
     if (registrazione.esito === "NON CONFORME" && tipo !== "pnc") {
@@ -500,7 +512,7 @@ export async function salvaHaccpCampoAction(input: {
         esito: "APERTA",
         stato: "approvato",
         versione: 1,
-        ufficiale: true,
+        ufficiale: haccpCampoUfficiale(),
         payload: {
           data: riga.dataLavoro,
           lottoRiferimento: registrazione.lotto,
@@ -596,6 +608,124 @@ export async function archiviaHaccpCampoAction(
     return {
       success: false,
       error: error instanceof Error ? error.message : "Archiviazione non riuscita.",
+    };
+  }
+}
+
+async function svuotaFilePonteTest(): Promise<number> {
+  const service = createServiceClient();
+  const cartelle = ["ricevimenti", "produzione", "report", "allegati"] as const;
+  let rimossi = 0;
+  for (const cartella of cartelle) {
+    const { data, error } = await service.storage.from("haccp-ponte").list(cartella, {
+      limit: 1000,
+    });
+    if (error) {
+      console.error("[haccp-campo] lista file test", error.message);
+      continue;
+    }
+    const paths = (data ?? [])
+      .filter((item) => item.name)
+      .map((item) => `${cartella}/${item.name}`);
+    if (paths.length === 0) continue;
+    const { error: removeError } = await service.storage.from("haccp-ponte").remove(paths);
+    if (removeError) {
+      console.error("[haccp-campo] rimozione file test", removeError.message);
+      continue;
+    }
+    rimossi += paths.length;
+  }
+  return rimossi;
+}
+
+export async function azzeraHaccpCampoTestAction(
+  conferma: string
+): Promise<
+  | { success: true; registrazioni: number; allegati: number; file: number }
+  | { success: false; error: string }
+> {
+  try {
+    if (!HACCP_CAMPO_MODALITA_TEST) {
+      return { success: false, error: "L'azzeramento è disponibile solo in modalità test." };
+    }
+    if (conferma.trim() !== "AZZERA TEST") {
+      return { success: false, error: "Conferma non valida. Scrivi AZZERA TEST." };
+    }
+
+    const { auth } = await requireHaccpCampoAccess();
+    if (!isUnrestrictedSuperadmin(auth)) {
+      return { success: false, error: "Solo il Super Admin può azzerare i dati di test." };
+    }
+
+    const supabase = await createClient();
+    const now = new Date().toISOString();
+
+    const { data: registrazioni, error: listaRegError } = await supabase
+      .from("haccp_ponte_registrazioni")
+      .select("id")
+      .is("deleted_at", null);
+    if (listaRegError) return { success: false, error: listaRegError.message };
+
+    const { data: allegati, error: listaAllError } = await supabase
+      .from("haccp_ponte_allegati")
+      .select("id")
+      .is("deleted_at", null);
+    if (listaAllError) return { success: false, error: listaAllError.message };
+
+    const { error: allError } = await supabase
+      .from("haccp_ponte_allegati")
+      .update({
+        deleted_at: now,
+        deleted_by: auth.userId,
+        updated_by: auth.userId,
+      })
+      .is("deleted_at", null);
+    if (allError) return { success: false, error: allError.message };
+
+    const { error: regError } = await supabase
+      .from("haccp_ponte_registrazioni")
+      .update({
+        deleted_at: now,
+        deleted_by: auth.userId,
+        updated_by: auth.userId,
+      })
+      .is("deleted_at", null);
+    if (regError) return { success: false, error: regError.message };
+
+    const { error: trasfError } = await supabase
+      .from("haccp_ponte_trasferimenti")
+      .update({
+        deleted_at: now,
+        deleted_by: auth.userId,
+        updated_by: auth.userId,
+      })
+      .is("deleted_at", null);
+    if (trasfError) return { success: false, error: trasfError.message };
+
+    const file = await svuotaFilePonteTest();
+    const nReg = registrazioni?.length ?? 0;
+    const nAll = allegati?.length ?? 0;
+
+    await scriviAuditPonte({
+      entityType: "haccp_ponte_registrazioni",
+      entityId: auth.userId,
+      action: "soft_delete",
+      actorId: auth.userId,
+      summary: "Azzeramento dati di test HACCP Campo",
+      payload: {
+        registrazioni: nReg,
+        allegati: nAll,
+        file,
+        catalogo_conservato: true,
+      },
+    });
+
+    return { success: true, registrazioni: nReg, allegati: nAll, file };
+  } catch (error) {
+    console.error("[haccp-campo] azzera test", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Azzeramento non riuscito.",
     };
   }
 }

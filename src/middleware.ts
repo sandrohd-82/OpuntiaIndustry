@@ -153,22 +153,21 @@ async function instrada(request: NextRequest) {
 
   if (user && isAuthPage) {
     const url = request.nextUrl.clone();
-    url.pathname = has2faCookie ? safeAppRedirect(
-      request.nextUrl.searchParams.get("redirect")
-    ) : VERIFY_PATH;
-    if (!has2faCookie) {
-      const next = request.nextUrl.searchParams.get("redirect");
-      if (next?.startsWith("/app") || isHaccpCampoPath(next ?? "")) {
-        url.searchParams.set("redirect", next ?? "");
-      }
-    } else {
+    const next = request.nextUrl.searchParams.get("redirect");
+    if (has2faCookie || isHaccpCampoPath(next ?? "")) {
+      url.pathname = safeAppRedirect(next);
       url.searchParams.delete("redirect");
       url.searchParams.delete("motivo");
+    } else {
+      url.pathname = VERIFY_PATH;
+      if (next?.startsWith("/app")) {
+        url.searchParams.set("redirect", next);
+      }
     }
     return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }
 
-  if (user && (isAppArea || isHaccpArea) && !has2faCookie) {
+  if (user && isAppArea && !has2faCookie) {
     const url = request.nextUrl.clone();
     url.pathname = VERIFY_PATH;
     url.searchParams.set("redirect", pathname);
