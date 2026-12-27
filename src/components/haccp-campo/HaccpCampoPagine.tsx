@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { azzeraHaccpCampoTestAction } from "@/app/actions/haccp-campo";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
+import { etichettaQuandoRegistrazione } from "@/lib/haccp-campo/lotti";
 import { HACCP_CAMPO_REGISTRI, HACCP_CAMPO_SOP } from "@/lib/haccp-campo/tipi";
 
 export function HaccpRegistraMenu() {
@@ -88,8 +89,13 @@ export function HaccpStoricoGiorno({ giorno }: { giorno: string }) {
           <p className="text-[11px] font-bold text-emerald-800">{r.codice}</p>
           <p className="text-sm font-semibold">{r.tipo.replace(/_/g, " ")}</p>
           <p className="text-xs text-slate-500">
-            {r.lotto || "—"} · {r.esito} · {r.stato}
+            {etichettaQuandoRegistrazione(r)} · {r.lotto || "—"} · {r.esito} · {r.stato}
           </p>
+          {r.tipo === "ricevimento" && String(r.payload.dataArrivo ?? "") ? (
+            <p className="text-xs text-slate-500">
+              Arrivo {String(r.payload.dataArrivo).slice(0, 10).split("-").reverse().join("/")}
+            </p>
+          ) : null}
         </article>
       ))}
     </div>
@@ -121,7 +127,7 @@ export function HaccpLottiBoard() {
           <p className="text-[11px] font-bold text-emerald-800">{r.codice}</p>
           <p className="text-sm font-semibold">{r.lotto}</p>
           <p className="text-xs text-slate-500">
-            {r.dataLavoro} · origine {r.lottoOrigine || "—"} · {r.esito}
+            {etichettaQuandoRegistrazione(r)} · origine {r.lottoOrigine || "—"} · {r.esito}
           </p>
         </article>
       ))}

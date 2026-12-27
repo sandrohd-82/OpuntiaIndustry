@@ -9,6 +9,7 @@ import {
   haccpCampoUfficiale,
 } from "@/lib/haccp-campo/ambiente";
 import {
+  adessoRoma,
   generaLottoProduzione,
   generaLottoUnito,
   giacenzaMagazzino,
@@ -176,6 +177,7 @@ async function arricchisciPayloadSop01(
       foglioHaccpCodice: lotto.foglioHaccpCodice,
       caricoCodice: lotto.caricoCodice,
       statoLottoUfficiale: lotto.stato,
+      dataArrivo: lotto.dataRiferimento.slice(0, 10),
     };
   }
 
@@ -727,6 +729,12 @@ export async function salvaHaccpCampoAction(input: {
 
     const operatore = nomeOperatore(auth);
     const riga = costruisciRiga(tipo, payload, esistenti, operatore);
+    const quando = adessoRoma();
+    riga.payload = {
+      ...riga.payload,
+      ora: quando.ora,
+      salvatoAt: quando.salvatoAt,
+    };
     if (allarmi.length > 0) {
       riga.esito = "NON CONFORME";
     }
@@ -781,6 +789,9 @@ export async function salvaHaccpCampoAction(input: {
         lottoUfficiale: payload.lottoUfficiale ?? null,
         lottoUfficialeId: payload.lottoUfficialeId ?? null,
         lottoUfficialeTipo: payload.lottoUfficialeTipo ?? null,
+        dataArrivo: payload.dataArrivo ?? null,
+        ora: riga.payload.ora ?? null,
+        salvatoAt: riga.payload.salvatoAt ?? null,
       },
     });
 
@@ -797,6 +808,8 @@ export async function salvaHaccpCampoAction(input: {
         ufficiale: haccpCampoUfficiale(),
         payload: {
           data: riga.dataLavoro,
+          ora: quando.ora,
+          salvatoAt: quando.salvatoAt,
           lottoRiferimento: registrazione.lotto,
           tipoNc: allarmi[0] || `Non conformità ${registro.titolo}`,
           descrizione: ncNote || allarmi.join(" · ") || registrazione.esito,

@@ -115,6 +115,9 @@ export function etichettaLottoUfficiale(lotto: HaccpCampoLottoUfficiale): string
 }
 
 export function dettaglioDocumentiLotto(lotto: HaccpCampoLottoUfficiale): string[] {
+  const arrivo = lotto.dataRiferimento
+    ? lotto.dataRiferimento.slice(0, 10).split("-").reverse().join("/")
+    : "";
   const righe = [
     lotto.documentoCodice ? `Foglio ${lotto.documentoCodice}` : "",
     lotto.caricoCodice ? `Carico ${lotto.caricoCodice}` : "",
@@ -122,6 +125,7 @@ export function dettaglioDocumentiLotto(lotto: HaccpCampoLottoUfficiale): string
     lotto.ddt ? `DDT ${lotto.ddt}` : "",
     `${lotto.quantita} ${lotto.unita}`,
     lotto.bins > 0 ? `${lotto.bins} contenitori` : "",
+    arrivo ? `Arrivo ${arrivo}` : "",
     lotto.stato ? `Stato ${lotto.stato}` : "",
   ];
   return righe.filter(Boolean);

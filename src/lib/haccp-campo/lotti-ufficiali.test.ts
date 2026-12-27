@@ -64,6 +64,7 @@ assert.deepEqual(dettaglioDocumentiLotto(catalogo.lotti[1]!), [
   "DDT 44",
   "120 kg",
   "12 contenitori",
+  "Arrivo 27/12/2026",
   "Stato registrato",
 ]);
 assert.equal(

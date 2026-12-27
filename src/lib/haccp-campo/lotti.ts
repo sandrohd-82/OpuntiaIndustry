@@ -14,6 +14,57 @@ export function dataIt(iso: string): string {
   return `${d}.${m}.${y}`;
 }
 
+export function dataSlash(iso: string): string {
+  const giorno = iso.slice(0, 10);
+  const [y, m, d] = giorno.split("-");
+  if (!y || !m || !d) return iso;
+  return `${d}/${m}/${y}`;
+}
+
+export function oraRoma(now = new Date()): string {
+  return new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
+}
+
+export function adessoRoma(now = new Date()): {
+  data: string;
+  ora: string;
+  salvatoAt: string;
+} {
+  const data = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Rome",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  return {
+    data,
+    ora: oraRoma(now),
+    salvatoAt: now.toISOString(),
+  };
+}
+
+export function oraDaIso(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return oraRoma(parsed);
+}
+
+export function etichettaQuandoRegistrazione(input: {
+  dataLavoro: string;
+  createdAt: string;
+  payload: Record<string, unknown>;
+}): string {
+  const data = dataSlash(input.dataLavoro);
+  const oraPayload = String(input.payload.ora ?? "").trim();
+  const ora = oraPayload || oraDaIso(input.createdAt);
+  return ora ? `${data} · ${ora}` : data;
+}
+
 function ddtSlug(ddt: string): string {
   return ddt.trim().replace(/[^\w./-]+/g, "").replace(/\//g, ".") || "ND";
 }

@@ -5,6 +5,7 @@ import { salvaHaccpCampoAction, archiviaHaccpCampoAction } from "@/app/actions/h
 import { HaccpCreaLottoModal } from "@/components/haccp-campo/HaccpCreaLottoModal";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import {
+  etichettaQuandoRegistrazione,
   giacenzaMagazzino,
   oggiIso,
   residuoSpedibile,
@@ -368,8 +369,13 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
                   <p className="text-[11px] font-bold text-emerald-800">{r.codice}</p>
                   <p className="text-sm font-semibold">{r.lotto || r.dataLavoro}</p>
                   <p className="text-xs text-slate-500">
-                    {r.dataLavoro} · {r.esito} · v{r.versione} · {r.stato}
+                    {etichettaQuandoRegistrazione(r)} · {r.esito} · v{r.versione} · {r.stato}
                   </p>
+                  {r.tipo === "ricevimento" && String(r.payload.dataArrivo ?? "") ? (
+                    <p className="text-xs text-slate-500">
+                      Arrivo {String(r.payload.dataArrivo).slice(0, 10).split("-").reverse().join("/")}
+                    </p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
