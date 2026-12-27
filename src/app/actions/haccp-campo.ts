@@ -11,7 +11,11 @@ import {
 import {
   adessoRoma,
   giacenzaMagazzino,
+  isLottoLavorazione,
+  lottoLavorazioneEsiste,
   oggiIso,
+  pesoLottoLavorazione,
+  prelieviCampionamento,
   progressivoGiorno,
   residuoSpedibile,
   semilavoratoDisponibile,
@@ -494,7 +498,7 @@ function costruisciRiga(
 
   if (tipo === "campionamento") {
     const kg = numero(payload.pesoLottoKg);
-    const prelievi = Math.max(1, Math.ceil(kg / 50));
+    const prelievi = prelieviCampionamento(kg);
     return {
       codice,
       dataLavoro,
@@ -503,8 +507,8 @@ function costruisciRiga(
       esito: "CONFORME",
       payload: {
         ...nextPayload,
-        numPrelievi: prelievi,
-        grammiTotali: prelievi * 100,
+        numPrelievi: prelievi.numPrelievi,
+        grammiTotali: prelievi.grammiTotali,
       },
       note: testo(payload.notePrelievo),
     };
@@ -664,6 +668,22 @@ function validaRegole(
       return "Lotto L- unito non disponibile.";
     }
   }
+  if (tipo === "campionamento") {
+    const lotto = testo(payload.lottoProd);
+    if (!isLottoLavorazione(lotto) || !lottoLavorazioneEsiste(esistenti, lotto)) {
+      return "Seleziona un lotto L- già prodotto o unito.";
+    }
+    const peso = numero(payload.pesoLottoKg) || pesoLottoLavorazione(esistenti, lotto);
+    if (peso <= 0) {
+      return "Indica il peso del lotto L- da campionare.";
+    }
+  }
+  if (tipo === "termoigro") {
+    const lotto = testo(payload.lottoQuarantena);
+    if (lotto && (!isLottoLavorazione(lotto) || !lottoLavorazioneEsiste(esistenti, lotto))) {
+      return "Il lotto in verifica deve essere un lotto L- già prodotto o unito.";
+    }
+  }
   if (tipo === "spedizione") {
     const lotto = testo(payload.lottoProd);
     const residuo = residuoSpedibile(esistenti, lotto);
@@ -674,6 +694,9 @@ function validaRegole(
   if (tipo === "referto") {
     const camp = esistenti.find((r) => r.id === testo(payload.campionamentoId));
     if (!camp) return "Campionamento non trovato.";
+    if (!isLottoLavorazione(camp.lotto)) {
+      return "Il campionamento deve riferirsi a un lotto L-.";
+    }
     if (testo(payload.data) < camp.dataLavoro) {
       return "La data del referto non può precedere il campionamento.";
     }

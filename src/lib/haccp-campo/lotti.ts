@@ -1,5 +1,6 @@
 import { segmentoLotto } from "@/lib/haccp-campo/sop01";
 import type { HaccpCampoRegistrazione } from "@/lib/haccp-campo/tipi";
+import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
 
 export function oggiIso(now = new Date()): string {
   const y = now.getFullYear();
@@ -141,6 +142,44 @@ export function semilavoratoDisponibile(
     residuoKg: Math.max(0, +(tagliatoKg - usatoKg).toFixed(1)),
     hasLavaggio: lavaggi.length > 0,
   };
+}
+
+export function isLottoLavorazione(codice: string): boolean {
+  return Boolean(parseLottoAgrinsicilia(codice));
+}
+
+export function lottoLavorazioneEsiste(
+  rows: HaccpCampoRegistrazione[],
+  lotto: string
+): boolean {
+  const codice = lotto.trim();
+  if (!isLottoLavorazione(codice)) return false;
+  return rows.some(
+    (r) => (r.tipo === "produzione" || r.tipo === "unione_lotti") && r.lotto === codice
+  );
+}
+
+export function pesoLottoLavorazione(
+  rows: HaccpCampoRegistrazione[],
+  lotto: string
+): number {
+  const codice = lotto.trim();
+  const unione = rows.find((r) => r.tipo === "unione_lotti" && r.lotto === codice);
+  if (unione) return num(unione.payload.pesoTotaleKg);
+  const macinato = rows
+    .filter((r) => r.tipo === "triturazione" && r.lotto === codice)
+    .reduce((acc, r) => acc + num(r.payload.pesoMacinatoKg), 0);
+  if (macinato > 0) return +macinato.toFixed(1);
+  const produzione = rows.find((r) => r.tipo === "produzione" && r.lotto === codice);
+  return produzione ? num(produzione.payload.pesoFinitoKg) : 0;
+}
+
+export function prelieviCampionamento(kg: number): {
+  numPrelievi: number;
+  grammiTotali: number;
+} {
+  const numPrelievi = Math.max(1, Math.ceil(Math.max(0, kg) / 50));
+  return { numPrelievi, grammiTotali: numPrelievi * 100 };
 }
 
 export function residuoSpedibile(

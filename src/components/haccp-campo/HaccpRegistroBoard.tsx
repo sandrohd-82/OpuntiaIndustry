@@ -12,6 +12,8 @@ import {
   etichettaQuandoRegistrazione,
   giacenzaMagazzino,
   oggiIso,
+  pesoLottoLavorazione,
+  prelieviCampionamento,
   residuoSpedibile,
   semilavoratoDisponibile,
 } from "@/lib/haccp-campo/lotti";
@@ -104,10 +106,21 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         .map((r) => ({ value: r.lotto, label: r.lotto })),
     [registrazioni]
   );
-  const lottiProduzioneL = useMemo(
-    () => lottiProduzione.filter((lotto) => lotto.value.startsWith("L-")),
-    [lottiProduzione]
-  );
+  const lottiProduzioneL = useMemo(() => {
+    const visti = new Set<string>();
+    return registrazioni
+      .filter((r) => r.tipo === "produzione" || r.tipo === "unione_lotti")
+      .filter((r) => r.lotto.startsWith("L-"))
+      .filter((r) => {
+        if (visti.has(r.lotto)) return false;
+        visti.add(r.lotto);
+        return true;
+      })
+      .map((r) => ({
+        value: r.lotto,
+        label: `${r.lotto} · ${pesoLottoLavorazione(registrazioni, r.lotto)} kg`,
+      }));
+  }, [registrazioni]);
   const lottiTriturati = useMemo(
     () =>
       registrazioni
@@ -127,6 +140,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     () =>
       registrazioni
         .filter((r) => r.tipo === "campionamento")
+        .filter((r) => r.lotto.startsWith("L-"))
         .map((r) => ({
           value: r.id,
           label: `${r.codice} · ${r.lotto} · ${r.dataLavoro}`,
@@ -197,6 +211,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const lottoLavorazione = trovaLottoUfficiale(lottiUfficiali, lottoMag);
   const prodottoSel = trovaProdottoHaccp(prodotti, String(values.articoloId ?? ""));
   const lottoUnione = parseLottoAgrinsicilia(String(values.lotto1 ?? ""));
+  const lottoCampionamento = String(values.lottoProd ?? "");
+  const pesoCampionamento = Number(values.pesoLottoKg ?? 0);
+  const prelievi =
+    tipo === "campionamento" && pesoCampionamento > 0
+      ? prelieviCampionamento(pesoCampionamento)
+      : null;
 
   function optionsFor(campo: HaccpCampoCampo) {
     if (campo.options) return campo.options;
@@ -236,7 +256,9 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     }
     if (campo.fromLotti === "magazzino") return lottiMagazzino;
     if (campo.fromLotti === "produzione") {
-      return tipo === "triturazione" ? lottiProduzioneL : lottiProduzione;
+      return tipo === "triturazione" || tipo === "campionamento" || tipo === "termoigro"
+        ? lottiProduzioneL
+        : lottiProduzione;
     }
     if (campo.fromLotti === "triturato") {
       return tipo === "unione_lotti" ? lottiTrituratiL : lottiTriturati;
@@ -262,6 +284,10 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         if (!materie.some((materia) => materia.id === attuale)) {
           next.codMp = "";
         }
+      }
+      if (tipo === "campionamento" && campo.key === "lottoProd") {
+        const peso = pesoLottoLavorazione(registrazioni, value);
+        if (peso > 0) next.pesoLottoKg = String(peso);
       }
       return next;
     });
@@ -339,6 +365,27 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
           Servono almeno due lotti L- già triturati.
         </p>
+      ) : null}
+      {(tipo === "campionamento" || tipo === "termoigro") && lottiProduzioneL.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto L- già prodotto o unito. Completa prima essiccazione, gel o unione.
+        </p>
+      ) : null}
+      {tipo === "referto" && campionamenti.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun campionamento su lotto L-. Completa prima il prelievo.
+        </p>
+      ) : null}
+      {tipo === "campionamento" && lottoCampionamento && prelievi ? (
+        <div className="rounded-2xl bg-emerald-50 px-3 py-3 text-sm text-emerald-950">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Prelievo SOP-08
+          </p>
+          <p className="font-extrabold">{lottoCampionamento}</p>
+          <p>
+            {prelievi.numPrelievi} prelievi · {prelievi.grammiTotali} g
+          </p>
+        </div>
       ) : null}
       {tipo === "ricevimento" && lottiUfficiali.lotti.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">

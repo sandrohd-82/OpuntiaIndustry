@@ -206,7 +206,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "CMP",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoProd", label: "Lotto", kind: "select", required: true, fromLotti: "produzione" },
+      { key: "lottoProd", label: "Lotto L-", kind: "select", required: true, fromLotti: "produzione" },
       { key: "pesoLottoKg", label: "Peso lotto (kg)", kind: "number", required: true, step: "0.1" },
       { key: "notePrelievo", label: "Note prelievo", kind: "textarea" },
     ],
@@ -263,7 +263,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
       { key: "locale", label: "Locale", kind: "select", required: true, catalogo: "locale", catalogoValue: "nome" },
       { key: "tempC", label: "Temperatura (°C)", kind: "number", required: true, step: "0.1" },
       { key: "urPerc", label: "Umidità relativa (%)", kind: "number", required: true, step: "1" },
-      { key: "lottoQuarantena", label: "Lotto in verifica", kind: "select", fromLotti: "produzione" },
+      { key: "lottoQuarantena", label: "Lotto L- in verifica", kind: "select", fromLotti: "produzione" },
       { key: "statoLotto", label: "Stato lotto", kind: "select", required: true, options: [
         { value: "SVINCOLATO", label: "Svincolato" },
         { value: "IN QUARANTENA", label: "In quarantena" },

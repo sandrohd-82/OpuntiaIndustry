@@ -4,8 +4,12 @@ import {
   dataSlash,
   etichettaQuandoRegistrazione,
   giacenzaMagazzino,
+  isLottoLavorazione,
+  lottoLavorazioneEsiste,
   oraDaIso,
   oraRoma,
+  pesoLottoLavorazione,
+  prelieviCampionamento,
   semilavoratoDisponibile,
 } from "./lotti";
 import type { HaccpCampoRegistrazione } from "./tipi";
@@ -85,3 +89,49 @@ assert.equal(
   semilavoratoDisponibile(registrazioni, ["271226A1B2C", "LM-26-0001"]).residuoKg,
   36
 );
+
+const lottoL = "L-27.12.26/NDRi/040/271226A1B2C-002";
+const lavorazioni = [
+  {
+    id: "p1",
+    tipo: "produzione",
+    codice: "LAV-1",
+    dataLavoro: "2026-12-27",
+    lotto: lottoL,
+    lottoOrigine: "271226A1B2C",
+    esito: "CONFORME",
+    stato: "approvato",
+    versione: 1,
+    ufficiale: false,
+    payload: { pesoFinitoKg: 80 },
+    note: "",
+    ncNote: "",
+    ncEsito: "",
+    createdAt: "2026-12-27T08:00:00.000Z",
+    createdBy: null,
+  },
+  {
+    id: "t1",
+    tipo: "triturazione",
+    codice: "TRT-1",
+    dataLavoro: "2026-12-27",
+    lotto: lottoL,
+    lottoOrigine: lottoL,
+    esito: "CONFORME",
+    stato: "approvato",
+    versione: 1,
+    ufficiale: false,
+    payload: { pesoMacinatoKg: 76 },
+    note: "",
+    ncNote: "",
+    ncEsito: "",
+    createdAt: "2026-12-27T09:00:00.000Z",
+    createdBy: null,
+  },
+] as HaccpCampoRegistrazione[];
+
+assert.equal(isLottoLavorazione(lottoL), true);
+assert.equal(isLottoLavorazione("LOT-25.12.2026/A1T/F1/D.1.A-1"), false);
+assert.equal(lottoLavorazioneEsiste(lavorazioni, lottoL), true);
+assert.equal(pesoLottoLavorazione(lavorazioni, lottoL), 76);
+assert.deepEqual(prelieviCampionamento(76), { numPrelievi: 2, grammiTotali: 200 });
