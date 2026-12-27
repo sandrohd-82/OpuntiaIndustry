@@ -19,8 +19,10 @@ import {
   valutaCcp,
 } from "@/lib/haccp-campo/lotti";
 import {
+  mapConfezionamentiMp,
   mapLottiUfficiali,
   trovaLottoUfficiale,
+  type HaccpCampoConfezionamento,
   type HaccpCampoLottiUfficiali,
 } from "@/lib/haccp-campo/lotti-ufficiali";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
@@ -116,6 +118,13 @@ async function caricaLottiUfficiali(): Promise<HaccpCampoLottiUfficiali> {
   return mapLottiUfficiali(data);
 }
 
+async function caricaConfezionamentiMp(): Promise<HaccpCampoConfezionamento[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("haccp_campo_confezionamenti_mp");
+  if (error) throw new Error(error.message);
+  return mapConfezionamentiMp(data);
+}
+
 function trovaFornitoreSop01(
   catalogo: HaccpCampoSop01Catalogo,
   fornitoreId: string
@@ -163,6 +172,10 @@ async function arricchisciPayloadSop01(
       fornitoreId: lotto.fornitoreId,
       codMp: lotto.materiaPrimaId,
       ddt: lotto.ddt || testo(payload.ddt),
+      documentoCodice: lotto.documentoCodice,
+      foglioHaccpCodice: lotto.foglioHaccpCodice,
+      caricoCodice: lotto.caricoCodice,
+      statoLottoUfficiale: lotto.stato,
     };
   }
 
@@ -221,6 +234,7 @@ export async function caricaHaccpCampoAction(): Promise<
       catalogo: HaccpCampoCatalogo[];
       sop01: HaccpCampoSop01Catalogo;
       lottiUfficiali: HaccpCampoLottiUfficiali;
+      confezionamenti: HaccpCampoConfezionamento[];
       registrazioni: HaccpCampoRegistrazione[];
       operatore: string;
     }
@@ -229,7 +243,7 @@ export async function caricaHaccpCampoAction(): Promise<
   try {
     const { auth } = await requireHaccpCampoAccess();
     const supabase = await createClient();
-    const [catalogoRes, sop01, lottiUfficiali, registrazioni] = await Promise.all([
+    const [catalogoRes, sop01, lottiUfficiali, confezionamenti, registrazioni] = await Promise.all([
       supabase
         .from("haccp_ponte_catalogo")
         .select("id, tipo, codice, nome, dettaglio, payload, ordine")
@@ -237,6 +251,7 @@ export async function caricaHaccpCampoAction(): Promise<
         .order("ordine", { ascending: true }),
       caricaCatalogoSop01(),
       caricaLottiUfficiali(),
+      caricaConfezionamentiMp(),
       listaRegistrazioniInterne(),
     ]);
     if (catalogoRes.error) return { success: false, error: catalogoRes.error.message };
@@ -247,6 +262,7 @@ export async function caricaHaccpCampoAction(): Promise<
       ),
       sop01,
       lottiUfficiali,
+      confezionamenti,
       registrazioni,
       operatore: nomeOperatore(auth),
     };
@@ -532,6 +548,106 @@ function validaRegole(
     }
   }
   return null;
+}
+
+const creaLottoSchema = z.object({
+  fornitoreId: z.string().uuid(),
+  materiaPrimaId: z.string().uuid(),
+  ddt: z.string().trim().min(1).max(200),
+  ddtData: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  quantita: z.number().positive().max(1000000),
+  confezionamentoId: z.string().uuid(),
+  bins: z.number().int().positive().max(500),
+  arrivato: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().trim().max(2000).optional(),
+});
+
+export async function creaLottoHaccpCampoAction(input: {
+  fornitoreId: string;
+  materiaPrimaId: string;
+  ddt: string;
+  ddtData?: string | null;
+  quantita: number;
+  confezionamentoId: string;
+  bins: number;
+  arrivato: string;
+  note?: string;
+}): Promise<
+  | {
+      success: true;
+      lottoCodice: string;
+      foglioCodice: string;
+      fornitoreId: string;
+      materiaPrimaId: string;
+      ddt: string;
+      quantita: number;
+      bins: number;
+    }
+  | { success: false; error: string }
+> {
+  try {
+    const parsed = creaLottoSchema.safeParse(input);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error.issues[0]?.message ?? "Dati lotto non validi." };
+    }
+    const { auth } = await requireHaccpCampoAccess();
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("haccp_campo_crea_lotto_ingresso_mp", {
+      p_fornitore: parsed.data.fornitoreId,
+      p_materia: parsed.data.materiaPrimaId,
+      p_ddt: parsed.data.ddt,
+      p_quantita: parsed.data.quantita,
+      p_confezionamento: parsed.data.confezionamentoId,
+      p_bins: parsed.data.bins,
+      p_arrivato: parsed.data.arrivato,
+      p_ddt_data: parsed.data.ddtData ?? null,
+      p_note: parsed.data.note ?? "",
+      p_test: HACCP_CAMPO_MODALITA_TEST,
+    });
+    if (error) return { success: false, error: error.message };
+    const corpo = (data ?? {}) as { lotto_codice?: string; codice?: string; id?: string };
+    const lottoCodice = testo(corpo.lotto_codice);
+    const foglioCodice = testo(corpo.codice);
+    if (!lottoCodice) return { success: false, error: "Lotto non creato." };
+
+    await scriviAuditPonte({
+      entityType: "produzione_fogli_ingresso_mp",
+      entityId: testo(corpo.id),
+      action: "create",
+      actorId: auth.userId,
+      summary: `HACCP Campo ha creato il lotto ${lottoCodice}${
+        haccpCampoUfficiale() ? "" : " [TEST]"
+      }`,
+      payload: {
+        lottoCodice,
+        foglioCodice,
+        fornitoreId: parsed.data.fornitoreId,
+        materiaPrimaId: parsed.data.materiaPrimaId,
+        ufficiale: haccpCampoUfficiale(),
+      },
+    });
+
+    return {
+      success: true,
+      lottoCodice,
+      foglioCodice,
+      fornitoreId: parsed.data.fornitoreId,
+      materiaPrimaId: parsed.data.materiaPrimaId,
+      ddt: parsed.data.ddt,
+      quantita: parsed.data.quantita,
+      bins: parsed.data.bins,
+    };
+  } catch (error) {
+    console.error("[haccp-campo] crea lotto", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Creazione lotto non riuscita.",
+    };
+  }
 }
 
 export async function salvaHaccpCampoAction(input: {

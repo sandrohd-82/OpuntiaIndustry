@@ -15,10 +15,21 @@ export type HaccpCampoLottoUfficiale = {
   unita: string;
   stato: string;
   dataRiferimento: string;
+  documentoCodice: string;
+  foglioHaccpCodice: string;
+  caricoCodice: string;
+  bins: number;
 };
 
 export type HaccpCampoLottiUfficiali = {
   lotti: HaccpCampoLottoUfficiale[];
+};
+
+export type HaccpCampoConfezionamento = {
+  id: string;
+  codice: string;
+  nome: string;
+  labelNumero: string;
 };
 
 function testo(value: unknown): string {
@@ -59,10 +70,32 @@ export function mapLottiUfficiali(raw: unknown): HaccpCampoLottiUfficiali {
           unita: testo(row.unita) || "kg",
           stato: testo(row.stato),
           dataRiferimento: testo(row.data_riferimento),
+          documentoCodice: testo(row.documento_codice),
+          foglioHaccpCodice: testo(row.foglio_haccp_codice),
+          caricoCodice: testo(row.carico_codice),
+          bins: Math.max(0, Math.round(numero(row.bins))),
         },
       ];
     }),
   };
+}
+
+export function mapConfezionamentiMp(raw: unknown): HaccpCampoConfezionamento[] {
+  const root = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const lista = Array.isArray(root.confezionamenti) ? root.confezionamenti : [];
+  return lista.flatMap((item) => {
+    const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
+    const id = testo(row.id);
+    if (!id) return [];
+    return [
+      {
+        id,
+        codice: testo(row.codice),
+        nome: testo(row.nome),
+        labelNumero: testo(row.label_numero) || "Numero contenitori",
+      },
+    ];
+  });
 }
 
 export function trovaLottoUfficiale(
@@ -79,6 +112,19 @@ export function etichettaLottoUfficiale(lotto: HaccpCampoLottoUfficiale): string
   const fornitore = lotto.fornitoreTarga || lotto.fornitoreNome;
   const qta = `${lotto.quantita} ${lotto.unita}`.trim();
   return `${lotto.codice} · ${origine} · ${fornitore} · ${materia} · ${qta}`;
+}
+
+export function dettaglioDocumentiLotto(lotto: HaccpCampoLottoUfficiale): string[] {
+  const righe = [
+    lotto.documentoCodice ? `Foglio ${lotto.documentoCodice}` : "",
+    lotto.caricoCodice ? `Carico ${lotto.caricoCodice}` : "",
+    lotto.foglioHaccpCodice ? `HACCP ${lotto.foglioHaccpCodice}` : "",
+    lotto.ddt ? `DDT ${lotto.ddt}` : "",
+    `${lotto.quantita} ${lotto.unita}`,
+    lotto.bins > 0 ? `${lotto.bins} contenitori` : "",
+    lotto.stato ? `Stato ${lotto.stato}` : "",
+  ];
+  return righe.filter(Boolean);
 }
 
 export function isLottoMagazzinoStorico(codice: string): boolean {

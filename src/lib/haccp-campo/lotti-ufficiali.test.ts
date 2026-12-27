@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {
+  dettaglioDocumentiLotto,
   etichettaLottoUfficiale,
   isLottoMagazzinoStorico,
+  mapConfezionamentiMp,
   mapLottiUfficiali,
   trovaLottoUfficiale,
 } from "./lotti-ufficiali";
@@ -39,6 +41,8 @@ const catalogo = mapLottiUfficiali({
       unita: "kg",
       stato: "registrato",
       data_riferimento: "2026-12-27",
+      documento_codice: "FIMP-271226-00001",
+      bins: 12,
     },
     { tipo: "inventario", codice: "210926F81D6" },
   ],
@@ -53,3 +57,16 @@ assert.equal(
 );
 assert.equal(isLottoMagazzinoStorico("MAG-25.12.2026/F1/CLAD/D.1.A-1"), true);
 assert.equal(isLottoMagazzinoStorico("LM-26-0001"), false);
+assert.deepEqual(dettaglioDocumentiLotto(catalogo.lotti[1]!), [
+  "Foglio FIMP-271226-00001",
+  "DDT 44",
+  "120 kg",
+  "12 contenitori",
+  "Stato registrato",
+]);
+assert.equal(
+  mapConfezionamentiMp({
+    confezionamenti: [{ id: "c1", codice: "bins_113_76", nome: "Bins 76", label_numero: "Numero Bins" }],
+  })[0]?.labelNumero,
+  "Numero Bins"
+);

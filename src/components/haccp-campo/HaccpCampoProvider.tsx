@@ -11,7 +11,10 @@ import {
 } from "react";
 import { caricaHaccpCampoAction } from "@/app/actions/haccp-campo";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
-import type { HaccpCampoLottiUfficiali } from "@/lib/haccp-campo/lotti-ufficiali";
+import type {
+  HaccpCampoConfezionamento,
+  HaccpCampoLottiUfficiali,
+} from "@/lib/haccp-campo/lotti-ufficiali";
 import type { HaccpCampoSop01Catalogo } from "@/lib/haccp-campo/sop01";
 import type {
   HaccpCampoCatalogo,
@@ -23,6 +26,7 @@ type HaccpCampoContextValue = {
   catalogo: HaccpCampoCatalogo[];
   sop01: HaccpCampoSop01Catalogo;
   lottiUfficiali: HaccpCampoLottiUfficiali;
+  confezionamenti: HaccpCampoConfezionamento[];
   registrazioni: HaccpCampoRegistrazione[];
   operatore: string;
   loading: boolean;
@@ -37,6 +41,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
   const [catalogo, setCatalogo] = useState<HaccpCampoCatalogo[]>([]);
   const [sop01, setSop01] = useState<HaccpCampoSop01Catalogo>({ fornitori: [] });
   const [lottiUfficiali, setLottiUfficiali] = useState<HaccpCampoLottiUfficiali>({ lotti: [] });
+  const [confezionamenti, setConfezionamenti] = useState<HaccpCampoConfezionamento[]>([]);
   const [registrazioni, setRegistrazioni] = useState<HaccpCampoRegistrazione[]>([]);
   const [operatore, setOperatore] = useState("");
   const [loading, setLoading] = useState(true);
@@ -53,6 +58,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
     setCatalogo(res.catalogo);
     setSop01(res.sop01);
     setLottiUfficiali(res.lottiUfficiali);
+    setConfezionamenti(res.confezionamenti);
     setRegistrazioni(res.registrazioni);
     setOperatore(res.operatore);
     setError(null);
@@ -151,6 +157,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       catalogo,
       sop01,
       lottiUfficiali,
+      confezionamenti,
       registrazioni,
       operatore,
       loading,
@@ -158,7 +165,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       live,
       refresh,
     }),
-    [catalogo, sop01, lottiUfficiali, registrazioni, operatore, loading, error, live, refresh]
+    [catalogo, sop01, lottiUfficiali, confezionamenti, registrazioni, operatore, loading, error, live, refresh]
   );
 
   return (

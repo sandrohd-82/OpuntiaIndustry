@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { salvaHaccpCampoAction, archiviaHaccpCampoAction } from "@/app/actions/haccp-campo";
+import { HaccpCreaLottoModal } from "@/components/haccp-campo/HaccpCreaLottoModal";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import {
   giacenzaMagazzino,
@@ -10,6 +11,7 @@ import {
   semilavoratoDisponibile,
 } from "@/lib/haccp-campo/lotti";
 import {
+  dettaglioDocumentiLotto,
   etichettaLottoUfficiale,
   trovaLottoUfficiale,
 } from "@/lib/haccp-campo/lotti-ufficiali";
@@ -47,7 +49,8 @@ function defaultValue(campo: HaccpCampoCampo): string | boolean {
 
 export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const registro = registroByTipo(tipo)!;
-  const { catalogo, sop01, lottiUfficiali, registrazioni, loading, error, refresh } = useHaccpCampo();
+  const { catalogo, sop01, lottiUfficiali, confezionamenti, registrazioni, loading, error, refresh } =
+    useHaccpCampo();
   const [values, setValues] = useState<Record<string, string | boolean>>(() => {
     const init: Record<string, string | boolean> = {};
     for (const campo of registro.campi) init[campo.key] = defaultValue(campo);
@@ -56,6 +59,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const [ncNote, setNcNote] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [creaLottoAperto, setCreaLottoAperto] = useState(false);
 
   const lottiMagazzino = useMemo(
     () =>
@@ -103,6 +107,10 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const lottoMag = String(values.lottoMagOrigine ?? "");
   const giac = lottoMag ? giacenzaMagazzino(registrazioni, lottoMag) : null;
   const semi = lottoMag ? semilavoratoDisponibile(registrazioni, lottoMag) : null;
+  const lottoRicevimento = trovaLottoUfficiale(
+    lottiUfficiali,
+    String(values.lottoUfficiale ?? "")
+  );
 
   function optionsFor(campo: HaccpCampoCampo) {
     if (campo.options) return campo.options;
@@ -149,6 +157,8 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         next.fornitoreId = lotto?.fornitoreId ?? "";
         next.codMp = lotto?.materiaPrimaId ?? "";
         if (lotto?.ddt) next.ddt = lotto.ddt;
+        if (lotto?.quantita && lotto.unita === "kg") next.pesoNetto = String(lotto.quantita);
+        if (lotto?.bins) next.numeroBins = String(lotto.bins);
       }
       if (campo.anagrafica === "fornitore_mp") {
         const materie = materieDelFornitore(sop01, value);
@@ -204,12 +214,31 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         </p>
       ) : null}
 
+      {tipo === "ricevimento" ? (
+        <button
+          type="button"
+          onClick={() => setCreaLottoAperto(true)}
+          className="w-full rounded-2xl bg-white py-3 text-sm font-extrabold text-[#1b4332] shadow-sm"
+        >
+          Crea nuovo lotto
+        </button>
+      ) : null}
       {tipo === "ricevimento" && lottiUfficiali.lotti.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
-          Nessun lotto ufficiale di materia prima. Identifica il lotto in magazzino
-          (LM-) oppure registra il foglio ingresso MP. I fogli di inventario prodotto
+          Nessun lotto ufficiale di materia prima. Crea il lotto da qui: il sistema apre
+          il foglio ingresso MP e genera il codice. I fogli di inventario prodotto
           proprio non si usano in ricevimento.
         </p>
+      ) : null}
+      {tipo === "ricevimento" && lottoRicevimento ? (
+        <div className="rounded-2xl bg-white px-3 py-3 text-xs font-semibold text-slate-700 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Documenti ufficiali
+          </p>
+          {dettaglioDocumentiLotto(lottoRicevimento).map((riga) => (
+            <p key={riga}>{riga}</p>
+          ))}
+        </div>
       ) : null}
       {tipo === "ricevimento" && fornitoriPerRicevimento(sop01).length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
@@ -304,6 +333,28 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
           {pending ? "Salvataggio…" : "Salva registrazione ufficiale"}
         </button>
       </form>
+
+      {creaLottoAperto ? (
+        <HaccpCreaLottoModal
+          sop01={sop01}
+          confezionamenti={confezionamenti}
+          onClose={() => setCreaLottoAperto(false)}
+          onCreated={async (lotto) => {
+            setCreaLottoAperto(false);
+            await refresh();
+            setValues((prev) => ({
+              ...prev,
+              lottoUfficiale: lotto.lottoCodice,
+              fornitoreId: lotto.fornitoreId,
+              codMp: lotto.materiaPrimaId,
+              ddt: lotto.ddt,
+              pesoNetto: String(lotto.quantita),
+              numeroBins: String(lotto.bins),
+            }));
+            setMessage(`Creato il lotto ${lotto.lottoCodice}. Completa il ricevimento.`);
+          }}
+        />
+      ) : null}
 
       <section className="space-y-2">
         <h3 className="text-sm font-extrabold">Storico del registro</h3>
