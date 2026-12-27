@@ -11,6 +11,7 @@ import {
 } from "react";
 import { caricaHaccpCampoAction } from "@/app/actions/haccp-campo";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
+import type { HaccpCampoSop01Catalogo } from "@/lib/haccp-campo/sop01";
 import type {
   HaccpCampoCatalogo,
   HaccpCampoRegistrazione,
@@ -19,6 +20,7 @@ import { createClient } from "@/lib/supabase/client";
 
 type HaccpCampoContextValue = {
   catalogo: HaccpCampoCatalogo[];
+  sop01: HaccpCampoSop01Catalogo;
   registrazioni: HaccpCampoRegistrazione[];
   operatore: string;
   loading: boolean;
@@ -31,6 +33,7 @@ const HaccpCampoContext = createContext<HaccpCampoContextValue | null>(null);
 
 export function HaccpCampoProvider({ children }: { children: ReactNode }) {
   const [catalogo, setCatalogo] = useState<HaccpCampoCatalogo[]>([]);
+  const [sop01, setSop01] = useState<HaccpCampoSop01Catalogo>({ fornitori: [] });
   const [registrazioni, setRegistrazioni] = useState<HaccpCampoRegistrazione[]>([]);
   const [operatore, setOperatore] = useState("");
   const [loading, setLoading] = useState(true);
@@ -45,6 +48,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       return;
     }
     setCatalogo(res.catalogo);
+    setSop01(res.sop01);
     setRegistrazioni(res.registrazioni);
     setOperatore(res.operatore);
     setError(null);
@@ -101,6 +105,20 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
           });
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fornitori" },
+        () => {
+          void refresh();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "materie_prime" },
+        () => {
+          void refresh();
+        }
+      )
       .subscribe((status) => {
         setLive(status === "SUBSCRIBED");
       });
@@ -113,6 +131,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       catalogo,
+      sop01,
       registrazioni,
       operatore,
       loading,
@@ -120,7 +139,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       live,
       refresh,
     }),
-    [catalogo, registrazioni, operatore, loading, error, live, refresh]
+    [catalogo, sop01, registrazioni, operatore, loading, error, live, refresh]
   );
 
   return (

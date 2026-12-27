@@ -10,6 +10,12 @@ import {
   semilavoratoDisponibile,
 } from "@/lib/haccp-campo/lotti";
 import {
+  etichettaFornitoreSop01,
+  etichettaMateriaSop01,
+  fornitoriPerRicevimento,
+  materieDelFornitore,
+} from "@/lib/haccp-campo/sop01";
+import {
   registroByTipo,
   type HaccpCampoCampo,
   type HaccpCampoTipo,
@@ -21,7 +27,6 @@ function defaultValue(campo: HaccpCampoCampo): string | boolean {
   if (campo.kind === "time") return campo.key.toLowerCase().includes("fine") ? "18:00" : "08:00";
   if (campo.key === "fifoOre") return "48";
   if (campo.key === "esito") return "CONFORME";
-  if (campo.key === "codMp") return "CLAD";
   if (campo.key === "coaAllegato") return "SI";
   if (campo.key === "statoLotto") return "IN QUARANTENA";
   if (campo.key === "statoPnc") return "APERTA";
@@ -38,7 +43,7 @@ function defaultValue(campo: HaccpCampoCampo): string | boolean {
 
 export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const registro = registroByTipo(tipo)!;
-  const { catalogo, registrazioni, loading, error, refresh } = useHaccpCampo();
+  const { catalogo, sop01, registrazioni, loading, error, refresh } = useHaccpCampo();
   const [values, setValues] = useState<Record<string, string | boolean>>(() => {
     const init: Record<string, string | boolean> = {};
     for (const campo of registro.campi) init[campo.key] = defaultValue(campo);
@@ -97,6 +102,20 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
 
   function optionsFor(campo: HaccpCampoCampo) {
     if (campo.options) return campo.options;
+    if (campo.anagrafica === "fornitore_mp") {
+      const elenco =
+        tipo === "ricevimento" ? fornitoriPerRicevimento(sop01) : sop01.fornitori;
+      return elenco.map((fornitore) => ({
+        value: fornitore.id,
+        label: etichettaFornitoreSop01(fornitore),
+      }));
+    }
+    if (campo.anagrafica === "materia_prima") {
+      return materieDelFornitore(sop01, String(values.fornitoreId ?? "")).map((materia) => ({
+        value: materia.id,
+        label: etichettaMateriaSop01(materia),
+      }));
+    }
     if (campo.catalogo) {
       return catalogo
         .filter((c) => c.tipo === campo.catalogo)
@@ -110,6 +129,20 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     if (campo.fromLotti === "triturato") return lottiTriturati;
     if (campo.fromLotti === "campionamento") return campionamenti;
     return [];
+  }
+
+  function onSelectChange(campo: HaccpCampoCampo, value: string) {
+    setValues((prev) => {
+      const next = { ...prev, [campo.key]: value };
+      if (campo.anagrafica === "fornitore_mp") {
+        const materie = materieDelFornitore(sop01, value);
+        const attuale = String(prev.codMp ?? "");
+        if (!materie.some((materia) => materia.id === attuale)) {
+          next.codMp = "";
+        }
+      }
+      return next;
+    });
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -155,6 +188,20 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         </p>
       ) : null}
 
+      {tipo === "ricevimento" && fornitoriPerRicevimento(sop01).length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun fornitore di materia prima abilitato con materie associate. Completa
+          anagrafica, qualifica e materie in Amministrazione.
+        </p>
+      ) : null}
+      {tipo === "ricevimento" &&
+      String(values.fornitoreId ?? "") &&
+      materieDelFornitore(sop01, String(values.fornitoreId ?? "")).length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Questo fornitore non ha materie prime associate.
+        </p>
+      ) : null}
+
       <form onSubmit={onSubmit} className="space-y-3 rounded-3xl bg-white p-4 shadow-sm">
         {registro.campi.map((campo) => {
           const options = campo.kind === "select" ? optionsFor(campo) : [];
@@ -172,8 +219,9 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
               ) : campo.kind === "select" ? (
                 <select
                   value={String(values[campo.key] ?? "")}
-                  onChange={(e) => setValues((p) => ({ ...p, [campo.key]: e.target.value }))}
+                  onChange={(e) => onSelectChange(campo, e.target.value)}
                   required={campo.required}
+                  disabled={campo.anagrafica === "materia_prima" && !String(values.fornitoreId ?? "")}
                   className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
                 >
                   <option value="">Seleziona…</option>

@@ -72,6 +72,7 @@ export type HaccpCampoCampo = {
   options?: { value: string; label: string }[];
   catalogo?: HaccpCampoCatalogoTipo;
   catalogoValue?: "codice" | "nome";
+  anagrafica?: "fornitore_mp" | "materia_prima";
   fromLotti?: "magazzino" | "produzione" | "triturato" | "campionamento";
   hint?: string;
 };
@@ -94,11 +95,8 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "RIC",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "fornitoreId", label: "Fornitore", kind: "select", required: true, catalogo: "fornitore", catalogoValue: "codice" },
-      { key: "codMp", label: "Materia prima", kind: "select", required: true, options: [
-        { value: "CLAD", label: "Cladodi" },
-        { value: "FRUT", label: "Frutti" },
-      ] },
+      { key: "fornitoreId", label: "Fornitore", kind: "select", required: true, anagrafica: "fornitore_mp" },
+      { key: "codMp", label: "Materia prima", kind: "select", required: true, anagrafica: "materia_prima" },
       { key: "ddt", label: "N. DDT", kind: "text", required: true },
       { key: "numeroBins", label: "Numero bins", kind: "number", required: true, step: "1" },
       { key: "pesoNetto", label: "Peso netto (kg)", kind: "number", required: true, step: "0.1" },
@@ -320,7 +318,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "SCR",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "fornitoreId", label: "Fornitore / origine", kind: "select", catalogo: "fornitore", catalogoValue: "codice" },
+      { key: "fornitoreId", label: "Fornitore / origine", kind: "select", anagrafica: "fornitore_mp" },
       { key: "tipologia", label: "Tipologia", kind: "text", required: true },
       { key: "pesoKg", label: "Peso (kg)", kind: "number", required: true, step: "0.1" },
       { key: "destinazione", label: "Destinazione", kind: "text", required: true },

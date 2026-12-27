@@ -21,6 +21,12 @@ import {
 } from "@/lib/haccp-campo/lotti";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
 import {
+  mapSop01Catalogo,
+  type HaccpCampoSop01Catalogo,
+  type HaccpCampoSop01Fornitore,
+  type HaccpCampoSop01Materia,
+} from "@/lib/haccp-campo/sop01";
+import {
   isHaccpCampoTipo,
   registroByTipo,
   type HaccpCampoCatalogo,
@@ -30,6 +36,7 @@ import {
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 const payloadSchema = z.record(z.string(), z.unknown());
+const uuidSchema = z.string().uuid();
 
 const salvaSchema = z.object({
   tipo: z.string(),
@@ -91,10 +98,89 @@ async function scriviAuditPonte(input: {
   });
 }
 
+async function caricaCatalogoSop01(): Promise<HaccpCampoSop01Catalogo> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("haccp_campo_sop01_catalogo");
+  if (error) throw new Error(error.message);
+  return mapSop01Catalogo(data);
+}
+
+function trovaFornitoreSop01(
+  catalogo: HaccpCampoSop01Catalogo,
+  fornitoreId: string
+): HaccpCampoSop01Fornitore | null {
+  return catalogo.fornitori.find((fornitore) => fornitore.id === fornitoreId) ?? null;
+}
+
+function trovaMateriaSop01(
+  fornitore: HaccpCampoSop01Fornitore,
+  materiaId: string
+): HaccpCampoSop01Materia | null {
+  return fornitore.materie.find((materia) => materia.id === materiaId) ?? null;
+}
+
+async function arricchisciPayloadSop01(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>
+): Promise<{ payload: Record<string, unknown> } | { error: string }> {
+  if (tipo !== "ricevimento" && tipo !== "scarto") {
+    return { payload };
+  }
+
+  const fornitoreRaw = testo(payload.fornitoreId);
+  if (tipo === "scarto" && !fornitoreRaw) {
+    return { payload };
+  }
+  if (!uuidSchema.safeParse(fornitoreRaw).success) {
+    return { error: "Seleziona un fornitore ufficiale di materia prima." };
+  }
+
+  const materiaRaw = testo(payload.codMp);
+  if (tipo === "ricevimento" && !uuidSchema.safeParse(materiaRaw).success) {
+    return { error: "Seleziona una materia prima ufficiale." };
+  }
+
+  const supabase = await createClient();
+  const { data: esito, error } = await supabase.rpc("haccp_campo_sop01_valida", {
+    p_fornitore: fornitoreRaw,
+    p_materia: tipo === "ricevimento" ? materiaRaw : null,
+  });
+  if (error) return { error: error.message };
+  if (String(esito ?? "") !== "ok") {
+    return { error: String(esito || "Fornitore o materia prima non ammessi.") };
+  }
+
+  const catalogo = await caricaCatalogoSop01();
+  const fornitore = trovaFornitoreSop01(catalogo, fornitoreRaw);
+  if (!fornitore) {
+    return { error: "Fornitore non disponibile per il ricevimento." };
+  }
+
+  const next: Record<string, unknown> = {
+    ...payload,
+    fornitoreUuid: fornitore.id,
+    fornitoreId: fornitore.codiceTarga,
+    fornitoreNome: fornitore.ragioneSociale,
+  };
+
+  if (tipo === "ricevimento") {
+    const materia = trovaMateriaSop01(fornitore, materiaRaw);
+    if (!materia) {
+      return { error: "La materia prima non è associata a questo fornitore." };
+    }
+    next.materiaPrimaId = materia.id;
+    next.codMp = materia.codice;
+    next.materiaPrimaNome = materia.nome;
+  }
+
+  return { payload: next };
+}
+
 export async function caricaHaccpCampoAction(): Promise<
   | {
       success: true;
       catalogo: HaccpCampoCatalogo[];
+      sop01: HaccpCampoSop01Catalogo;
       registrazioni: HaccpCampoRegistrazione[];
       operatore: string;
     }
@@ -103,12 +189,13 @@ export async function caricaHaccpCampoAction(): Promise<
   try {
     const { auth } = await requireHaccpCampoAccess();
     const supabase = await createClient();
-    const [catalogoRes, registrazioni] = await Promise.all([
+    const [catalogoRes, sop01, registrazioni] = await Promise.all([
       supabase
         .from("haccp_ponte_catalogo")
         .select("id, tipo, codice, nome, dettaglio, payload, ordine")
         .is("deleted_at", null)
         .order("ordine", { ascending: true }),
+      caricaCatalogoSop01(),
       listaRegistrazioniInterne(),
     ]);
     if (catalogoRes.error) return { success: false, error: catalogoRes.error.message };
@@ -117,6 +204,7 @@ export async function caricaHaccpCampoAction(): Promise<
       catalogo: (catalogoRes.data ?? []).map((row) =>
         mapCatalogo(row as Record<string, unknown>)
       ),
+      sop01,
       registrazioni,
       operatore: nomeOperatore(auth),
     };
@@ -152,8 +240,8 @@ function costruisciRiga(
   if (tipo === "ricevimento") {
     const lotto = generaLottoMagazzino({
       data: dataLavoro,
-      fornitoreId: testo(payload.fornitoreId) || "F1",
-      codMp: testo(payload.codMp) || "CLAD",
+      fornitoreId: testo(payload.fornitoreId),
+      codMp: testo(payload.codMp),
       ddt: testo(payload.ddt),
       progressivo: prog,
     });
@@ -194,7 +282,7 @@ function costruisciRiga(
     const lotto = generaLottoProduzione({
       data: dataLavoro,
       articoloId: testo(payload.articoloId) || "A1T",
-      fornitoreId: testo(ricevimento?.payload.fornitoreId) || "F1",
+      fornitoreId: testo(ricevimento?.payload.fornitoreId) || "ND",
       ddt: testo(ricevimento?.payload.ddt) || "ND",
       progressivo: prog,
     });
@@ -437,11 +525,14 @@ export async function salvaHaccpCampoAction(input: {
     }
 
     const { auth } = await requireHaccpCampoAccess();
+    const arricchito = await arricchisciPayloadSop01(tipo, parsed.data.payload);
+    if ("error" in arricchito) return { success: false, error: arricchito.error };
+    const payload = arricchito.payload;
     const esistenti = await listaRegistrazioniInterne();
-    const regola = validaRegole(tipo, parsed.data.payload, esistenti);
+    const regola = validaRegole(tipo, payload, esistenti);
     if (regola) return { success: false, error: regola };
 
-    const allarmi = valutaCcp(tipo, parsed.data.payload);
+    const allarmi = valutaCcp(tipo, payload);
     const ncNote = (parsed.data.ncNote ?? "").trim();
     if (allarmi.length > 0 && !ncNote) {
       return {
@@ -451,7 +542,7 @@ export async function salvaHaccpCampoAction(input: {
     }
 
     const operatore = nomeOperatore(auth);
-    const riga = costruisciRiga(tipo, parsed.data.payload, esistenti, operatore);
+    const riga = costruisciRiga(tipo, payload, esistenti, operatore);
     if (allarmi.length > 0) {
       riga.esito = "NON CONFORME";
     }
@@ -499,6 +590,10 @@ export async function salvaHaccpCampoAction(input: {
         lotto: registrazione.lotto,
         esito: registrazione.esito,
         ufficiale: haccpCampoUfficiale(),
+        fornitoreUuid: payload.fornitoreUuid ?? null,
+        fornitoreId: payload.fornitoreId ?? null,
+        materiaPrimaId: payload.materiaPrimaId ?? null,
+        codMp: payload.codMp ?? null,
       },
     });
 

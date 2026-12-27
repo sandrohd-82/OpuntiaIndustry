@@ -1,3 +1,4 @@
+import { segmentoLotto } from "@/lib/haccp-campo/sop01";
 import type { HaccpCampoRegistrazione } from "@/lib/haccp-campo/tipi";
 
 export function oggiIso(now = new Date()): string {
@@ -24,7 +25,7 @@ export function generaLottoMagazzino(input: {
   ddt: string;
   progressivo: number;
 }): string {
-  return `MAG-${dataIt(input.data)}/${input.fornitoreId}/${input.codMp}/D.${ddtSlug(input.ddt)}-${input.progressivo}`;
+  return `MAG-${dataIt(input.data)}/${segmentoLotto(input.fornitoreId)}/${segmentoLotto(input.codMp)}/D.${ddtSlug(input.ddt)}-${input.progressivo}`;
 }
 
 export function generaLottoProduzione(input: {
@@ -34,7 +35,7 @@ export function generaLottoProduzione(input: {
   ddt: string;
   progressivo: number;
 }): string {
-  return `LOT-${dataIt(input.data)}/${input.articoloId}/${input.fornitoreId}/D.${ddtSlug(input.ddt)}-${input.progressivo}`;
+  return `LOT-${dataIt(input.data)}/${segmentoLotto(input.articoloId)}/${segmentoLotto(input.fornitoreId)}/D.${ddtSlug(input.ddt)}-${input.progressivo}`;
 }
 
 export function generaLottoUnito(data: string, articolo: string, progressivo: number): string {
