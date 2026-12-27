@@ -19,6 +19,7 @@ export type HaccpCampoLottoUfficiale = {
   foglioHaccpCodice: string;
   caricoCodice: string;
   bins: number;
+  codiceMp: string;
 };
 
 export type HaccpCampoLottiUfficiali = {
@@ -74,6 +75,7 @@ export function mapLottiUfficiali(raw: unknown): HaccpCampoLottiUfficiali {
           foglioHaccpCodice: testo(row.foglio_haccp_codice),
           caricoCodice: testo(row.carico_codice),
           bins: Math.max(0, Math.round(numero(row.bins))),
+          codiceMp: testo(row.codice_mp) || (tipo === "ingresso_mp" ? codice : ""),
         },
       ];
     }),
@@ -103,7 +105,29 @@ export function trovaLottoUfficiale(
   codice: string
 ): HaccpCampoLottoUfficiale | null {
   const cercato = codice.trim();
-  return catalogo.lotti.find((lotto) => lotto.codice === cercato) ?? null;
+  return (
+    catalogo.lotti.find((lotto) => lotto.codice === cercato) ??
+    catalogo.lotti.find((lotto) => lotto.codiceMp === cercato) ??
+    null
+  );
+}
+
+export function codiciLottoCollegati(
+  catalogo: HaccpCampoLottiUfficiali,
+  codice: string
+): string[] {
+  const cercato = codice.trim();
+  if (!cercato) return [];
+  const lotto = trovaLottoUfficiale(catalogo, cercato);
+  const codes = new Set<string>([cercato]);
+  if (lotto?.codice) codes.add(lotto.codice);
+  if (lotto?.codiceMp) codes.add(lotto.codiceMp);
+  for (const item of catalogo.lotti) {
+    if (item.codiceMp && lotto?.codiceMp && item.codiceMp === lotto.codiceMp) {
+      codes.add(item.codice);
+    }
+  }
+  return [...codes];
 }
 
 export function etichettaLottoUfficiale(lotto: HaccpCampoLottoUfficiale): string {
@@ -119,6 +143,7 @@ export function dettaglioDocumentiLotto(lotto: HaccpCampoLottoUfficiale): string
     ? lotto.dataRiferimento.slice(0, 10).split("-").reverse().join("/")
     : "";
   const righe = [
+    lotto.codiceMp ? `Codice MP ${lotto.codiceMp}` : "",
     lotto.documentoCodice ? `Foglio ${lotto.documentoCodice}` : "",
     lotto.caricoCodice ? `Carico ${lotto.caricoCodice}` : "",
     lotto.foglioHaccpCodice ? `HACCP ${lotto.foglioHaccpCodice}` : "",

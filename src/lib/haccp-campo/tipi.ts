@@ -121,7 +121,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "LTG",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoMagOrigine", label: "Lotto magazzino", kind: "select", required: true, fromLotti: "magazzino" },
+      { key: "lottoMagOrigine", label: "Lotto ufficiale", kind: "select", required: true, fromLotti: "magazzino" },
       { key: "pesoPrelevatoKg", label: "Peso prelevato (kg)", kind: "number", required: true, step: "0.1" },
       { key: "pesoTagliatoKg", label: "Peso tagliato (kg)", kind: "number", required: true, step: "0.1" },
       { key: "attrezzatura", label: "Attrezzatura", kind: "select", required: true, catalogo: "attrezzatura", catalogoValue: "nome" },
@@ -145,8 +145,8 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "LAV",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoMagOrigine", label: "Lotto magazzino", kind: "select", required: true, fromLotti: "magazzino" },
-      { key: "articoloId", label: "Articolo", kind: "select", required: true, catalogo: "articolo", catalogoValue: "codice" },
+      { key: "lottoMagOrigine", label: "Lotto ufficiale", kind: "select", required: true, fromLotti: "magazzino" },
+      { key: "articoloId", label: "Articolo ufficiale", kind: "select", required: true },
       { key: "pesoIngressoKg", label: "Semilavorato avviato (kg)", kind: "number", required: true, step: "0.1" },
       { key: "pesoFinitoKg", label: "Prodotto finito (kg)", kind: "number", required: true, step: "0.1" },
       { key: "dataInizioEssiccazione", label: "Inizio essiccazione", kind: "date", required: true },
@@ -174,7 +174,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "TRT",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoProd", label: "Lotto produzione", kind: "select", required: true, fromLotti: "produzione" },
+      { key: "lottoProd", label: "Lotto L-", kind: "select", required: true, fromLotti: "produzione" },
       { key: "pesoIngressoKg", label: "Peso ingresso (kg)", kind: "number", required: true, step: "0.1" },
       { key: "pesoMacinatoKg", label: "Peso macinato (kg)", kind: "number", required: true, step: "0.1" },
       { key: "granulometria", label: "Granulometria", kind: "text", required: true },
@@ -192,9 +192,9 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "UNL",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lotto1", label: "Primo lotto", kind: "select", required: true, fromLotti: "triturato" },
+      { key: "lotto1", label: "Primo lotto L-", kind: "select", required: true, fromLotti: "triturato" },
       { key: "kg1", label: "Kg primo lotto", kind: "number", required: true, step: "0.1" },
-      { key: "lotto2", label: "Secondo lotto", kind: "select", required: true, fromLotti: "triturato" },
+      { key: "lotto2", label: "Secondo lotto L-", kind: "select", required: true, fromLotti: "triturato" },
       { key: "kg2", label: "Kg secondo lotto", kind: "number", required: true, step: "0.1" },
     ],
   },
@@ -357,7 +357,7 @@ export const HACCP_CAMPO_SOP = [
   { code: "SOP-11", title: "Pulizia a Secco Zona Secca", target: "Divieto acqua nella zona polveri" },
   { code: "SOP-12", title: "Accesso Cisterna 15.000 L", target: "Permesso lavoro e doppio operatore" },
   { code: "SOP-13", title: "Monitoraggio Termo-Igrometrico", target: "Fresco 10-18°C • Secco T < 25°C, UR < 60%" },
-  { code: "SOP-14", title: "Rintracciabilità & Quarantena", target: "Lotto ufficiale MP → LOT → DDT uscita" },
+  { code: "SOP-14", title: "Rintracciabilità & Quarantena", target: "Lotto ufficiale MP → L- → DDT uscita" },
   { code: "SOP-15", title: "Carico & Spedizioni B2B — CCP5", target: "Imballi, mezzo, sigillo, CoA" },
 ] as const;
 

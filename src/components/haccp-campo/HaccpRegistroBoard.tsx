@@ -1,7 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { salvaHaccpCampoAction, archiviaHaccpCampoAction } from "@/app/actions/haccp-campo";
+import { useEffect, useMemo, useState } from "react";
+import {
+  anteprimaLottoProduzioneHaccpCampoAction,
+  salvaHaccpCampoAction,
+  archiviaHaccpCampoAction,
+} from "@/app/actions/haccp-campo";
 import { HaccpCreaLottoModal } from "@/components/haccp-campo/HaccpCreaLottoModal";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import {
@@ -12,10 +16,13 @@ import {
   semilavoratoDisponibile,
 } from "@/lib/haccp-campo/lotti";
 import {
+  codiciLottoCollegati,
   dettaglioDocumentiLotto,
   etichettaLottoUfficiale,
   trovaLottoUfficiale,
 } from "@/lib/haccp-campo/lotti-ufficiali";
+import { etichettaProdottoHaccp, trovaProdottoHaccp } from "@/lib/haccp-campo/prodotti";
+import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
 import {
   etichettaFornitoreSop01,
   etichettaMateriaSop01,
@@ -50,8 +57,17 @@ function defaultValue(campo: HaccpCampoCampo): string | boolean {
 
 export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const registro = registroByTipo(tipo)!;
-  const { catalogo, sop01, lottiUfficiali, confezionamenti, registrazioni, loading, error, refresh } =
-    useHaccpCampo();
+  const {
+    catalogo,
+    sop01,
+    lottiUfficiali,
+    confezionamenti,
+    prodotti,
+    registrazioni,
+    loading,
+    error,
+    refresh,
+  } = useHaccpCampo();
   const [values, setValues] = useState<Record<string, string | boolean>>(() => {
     const init: Record<string, string | boolean> = {};
     for (const campo of registro.campi) init[campo.key] = defaultValue(campo);
@@ -61,16 +77,25 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [creaLottoAperto, setCreaLottoAperto] = useState(false);
+  const [lottoLAnteprima, setLottoLAnteprima] = useState("");
 
   const lottiMagazzino = useMemo(
     () =>
       registrazioni
         .filter((r) => r.tipo === "ricevimento")
-        .map((r) => ({
-          value: r.lotto,
-          label: `${r.lotto} · residuo ${giacenzaMagazzino(registrazioni, r.lotto).residuoKg} kg`,
-        })),
-    [registrazioni]
+        .filter((r) => Boolean(trovaLottoUfficiale(lottiUfficiali, r.lotto)))
+        .map((r) => {
+          const ufficiale = trovaLottoUfficiale(lottiUfficiali, r.lotto);
+          const collegati = ufficiale
+            ? codiciLottoCollegati(lottiUfficiali, ufficiale.codice)
+            : [r.lotto];
+          const codice = ufficiale?.tipo === "lm" ? ufficiale.codice : r.lotto;
+          return {
+            value: r.lotto,
+            label: `${codice} · residuo ${giacenzaMagazzino(registrazioni, collegati).residuoKg} kg`,
+          };
+        }),
+    [lottiUfficiali, registrazioni]
   );
   const lottiProduzione = useMemo(
     () =>
@@ -78,6 +103,10 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         .filter((r) => r.tipo === "produzione" || r.tipo === "unione_lotti")
         .map((r) => ({ value: r.lotto, label: r.lotto })),
     [registrazioni]
+  );
+  const lottiProduzioneL = useMemo(
+    () => lottiProduzione.filter((lotto) => lotto.value.startsWith("L-")),
+    [lottiProduzione]
   );
   const lottiTriturati = useMemo(
     () =>
@@ -90,6 +119,10 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         })),
     [registrazioni]
   );
+  const lottiTrituratiL = useMemo(
+    () => lottiTriturati.filter((lotto) => lotto.value.startsWith("L-")),
+    [lottiTriturati]
+  );
   const campionamenti = useMemo(
     () =>
       registrazioni
@@ -101,17 +134,69 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     [registrazioni]
   );
 
+  useEffect(() => {
+    if (tipo !== "produzione" && tipo !== "unione_lotti") {
+      setLottoLAnteprima("");
+      return;
+    }
+    const data = String(values.data ?? "");
+    let targa = "";
+    let fornitoreTarga = "";
+    let codiceMp = "";
+    if (tipo === "produzione") {
+      const lotto = trovaLottoUfficiale(lottiUfficiali, String(values.lottoMagOrigine ?? ""));
+      const prodotto = trovaProdottoHaccp(prodotti, String(values.articoloId ?? ""));
+      targa = prodotto?.codice ?? "";
+      fornitoreTarga = lotto?.fornitoreTarga ?? "";
+      codiceMp = lotto?.codiceMp ?? "";
+    } else {
+      const primo = parseLottoAgrinsicilia(String(values.lotto1 ?? ""));
+      targa = primo?.targaProdotto ?? "";
+      fornitoreTarga = primo?.targaFornitore ?? "";
+      codiceMp = primo?.ddt ?? "";
+    }
+    if (!data || !targa || !fornitoreTarga || codiceMp.length !== 11) {
+      setLottoLAnteprima("");
+      return;
+    }
+    let attivo = true;
+    void anteprimaLottoProduzioneHaccpCampoAction({
+      data,
+      targa,
+      fornitoreTarga,
+      codiceMp,
+    }).then((res) => {
+      if (!attivo) return;
+      setLottoLAnteprima(res.success ? res.lottoCodice : "");
+    });
+    return () => {
+      attivo = false;
+    };
+  }, [
+    tipo,
+    values.data,
+    values.lottoMagOrigine,
+    values.articoloId,
+    values.lotto1,
+    lottiUfficiali,
+    prodotti,
+  ]);
+
   if (loading) return <p className="text-sm text-slate-500">Caricamento…</p>;
   if (error) return <p className="rounded-2xl bg-red-50 p-4 text-sm text-red-800">{error}</p>;
 
   const lista = registrazioni.filter((r) => r.tipo === tipo);
   const lottoMag = String(values.lottoMagOrigine ?? "");
-  const giac = lottoMag ? giacenzaMagazzino(registrazioni, lottoMag) : null;
-  const semi = lottoMag ? semilavoratoDisponibile(registrazioni, lottoMag) : null;
+  const collegatiLav = lottoMag ? codiciLottoCollegati(lottiUfficiali, lottoMag) : [];
+  const giac = lottoMag ? giacenzaMagazzino(registrazioni, collegatiLav) : null;
+  const semi = lottoMag ? semilavoratoDisponibile(registrazioni, collegatiLav) : null;
   const lottoRicevimento = trovaLottoUfficiale(
     lottiUfficiali,
     String(values.lottoUfficiale ?? "")
   );
+  const lottoLavorazione = trovaLottoUfficiale(lottiUfficiali, lottoMag);
+  const prodottoSel = trovaProdottoHaccp(prodotti, String(values.articoloId ?? ""));
+  const lottoUnione = parseLottoAgrinsicilia(String(values.lotto1 ?? ""));
 
   function optionsFor(campo: HaccpCampoCampo) {
     if (campo.options) return campo.options;
@@ -129,6 +214,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         label: etichettaMateriaSop01(materia),
       }));
     }
+    if (tipo === "produzione" && campo.key === "articoloId") {
+      return prodotti.prodotti.map((prodotto) => ({
+        value: prodotto.codice,
+        label: etichettaProdottoHaccp(prodotto),
+      }));
+    }
     if (campo.catalogo) {
       return catalogo
         .filter((c) => c.tipo === campo.catalogo)
@@ -144,8 +235,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
       }));
     }
     if (campo.fromLotti === "magazzino") return lottiMagazzino;
-    if (campo.fromLotti === "produzione") return lottiProduzione;
-    if (campo.fromLotti === "triturato") return lottiTriturati;
+    if (campo.fromLotti === "produzione") {
+      return tipo === "triturazione" ? lottiProduzioneL : lottiProduzione;
+    }
+    if (campo.fromLotti === "triturato") {
+      return tipo === "unione_lotti" ? lottiTrituratiL : lottiTriturati;
+    }
     if (campo.fromLotti === "campionamento") return campionamenti;
     return [];
   }
@@ -224,6 +319,27 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
           Crea nuovo lotto
         </button>
       ) : null}
+      {(tipo === "lavaggio_taglio" || tipo === "produzione") && lottiMagazzino.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto ufficiale già ricevuto. Completa prima il ricevimento del Codice MP
+          oppure del lotto LM- identificato in magazzino.
+        </p>
+      ) : null}
+      {tipo === "produzione" && prodotti.prodotti.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun articolo ufficiale disponibile per generare il lotto L-.
+        </p>
+      ) : null}
+      {tipo === "triturazione" && lottiProduzioneL.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto L- di produzione. Completa prima essiccazione o gel.
+        </p>
+      ) : null}
+      {tipo === "unione_lotti" && lottiTrituratiL.length < 2 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Servono almeno due lotti L- già triturati.
+        </p>
+      ) : null}
       {tipo === "ricevimento" && lottiUfficiali.lotti.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
           Nessun lotto ufficiale di materia prima. Crea il lotto da qui: il sistema apre
@@ -239,6 +355,40 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
           {dettaglioDocumentiLotto(lottoRicevimento).map((riga) => (
             <p key={riga}>{riga}</p>
           ))}
+        </div>
+      ) : null}
+      {(tipo === "lavaggio_taglio" || tipo === "produzione") && lottoLavorazione ? (
+        <div className="rounded-2xl bg-white px-3 py-3 text-xs font-semibold text-slate-700 shadow-sm">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Documenti ufficiali
+          </p>
+          {dettaglioDocumentiLotto(lottoLavorazione).map((riga) => (
+            <p key={riga}>{riga}</p>
+          ))}
+        </div>
+      ) : null}
+      {(tipo === "produzione" || tipo === "unione_lotti") && lottoLAnteprima ? (
+        <div className="rounded-2xl bg-emerald-50 px-3 py-3 text-sm text-emerald-950">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Anteprima lotto L-
+          </p>
+          <p className="text-lg font-extrabold">{lottoLAnteprima}</p>
+          {tipo === "produzione" ? (
+            <>
+              <p>{prodottoSel ? etichettaProdottoHaccp(prodottoSel) : "Articolo da selezionare"}</p>
+              <p>
+                {lottoLavorazione
+                  ? `${lottoLavorazione.fornitoreTarga} · Codice MP ${lottoLavorazione.codiceMp}`
+                  : "Lotto ufficiale da selezionare"}
+              </p>
+            </>
+          ) : (
+            <p>
+              {lottoUnione
+                ? `${lottoUnione.targaProdotto} · Codice MP ${lottoUnione.ddt}`
+                : "Primo lotto L- da selezionare"}
+            </p>
+          )}
         </div>
       ) : null}
       {tipo === "ricevimento" && fornitoriPerRicevimento(sop01).length === 0 ? (

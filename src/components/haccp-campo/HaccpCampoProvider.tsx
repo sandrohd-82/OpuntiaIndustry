@@ -15,6 +15,7 @@ import type {
   HaccpCampoConfezionamento,
   HaccpCampoLottiUfficiali,
 } from "@/lib/haccp-campo/lotti-ufficiali";
+import type { HaccpCampoProdotti } from "@/lib/haccp-campo/prodotti";
 import type { HaccpCampoSop01Catalogo } from "@/lib/haccp-campo/sop01";
 import type {
   HaccpCampoCatalogo,
@@ -27,6 +28,7 @@ type HaccpCampoContextValue = {
   sop01: HaccpCampoSop01Catalogo;
   lottiUfficiali: HaccpCampoLottiUfficiali;
   confezionamenti: HaccpCampoConfezionamento[];
+  prodotti: HaccpCampoProdotti;
   registrazioni: HaccpCampoRegistrazione[];
   operatore: string;
   loading: boolean;
@@ -42,6 +44,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
   const [sop01, setSop01] = useState<HaccpCampoSop01Catalogo>({ fornitori: [] });
   const [lottiUfficiali, setLottiUfficiali] = useState<HaccpCampoLottiUfficiali>({ lotti: [] });
   const [confezionamenti, setConfezionamenti] = useState<HaccpCampoConfezionamento[]>([]);
+  const [prodotti, setProdotti] = useState<HaccpCampoProdotti>({ prodotti: [] });
   const [registrazioni, setRegistrazioni] = useState<HaccpCampoRegistrazione[]>([]);
   const [operatore, setOperatore] = useState("");
   const [loading, setLoading] = useState(true);
@@ -59,6 +62,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
     setSop01(res.sop01);
     setLottiUfficiali(res.lottiUfficiali);
     setConfezionamenti(res.confezionamenti);
+    setProdotti(res.prodotti);
     setRegistrazioni(res.registrazioni);
     setOperatore(res.operatore);
     setError(null);
@@ -143,6 +147,13 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
           void refresh();
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "prodotti_propri" },
+        () => {
+          void refresh();
+        }
+      )
       .subscribe((status) => {
         setLive(status === "SUBSCRIBED");
       });
@@ -158,6 +169,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       sop01,
       lottiUfficiali,
       confezionamenti,
+      prodotti,
       registrazioni,
       operatore,
       loading,
@@ -165,7 +177,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       live,
       refresh,
     }),
-    [catalogo, sop01, lottiUfficiali, confezionamenti, registrazioni, operatore, loading, error, live, refresh]
+    [catalogo, sop01, lottiUfficiali, confezionamenti, prodotti, registrazioni, operatore, loading, error, live, refresh]
   );
 
   return (

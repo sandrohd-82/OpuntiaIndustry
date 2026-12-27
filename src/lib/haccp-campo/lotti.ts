@@ -106,29 +106,34 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function lottoIn(codice: string, lotti: string | string[]): boolean {
+  const elenco = Array.isArray(lotti) ? lotti : [lotti];
+  return elenco.includes(codice);
+}
+
 export function giacenzaMagazzino(
   rows: HaccpCampoRegistrazione[],
-  lottoMag: string
+  lottoMag: string | string[]
 ): { ingressoKg: number; usatoKg: number; residuoKg: number } {
   const ingressoKg = rows
-    .filter((r) => r.tipo === "ricevimento" && r.lotto === lottoMag)
+    .filter((r) => r.tipo === "ricevimento" && lottoIn(r.lotto, lottoMag))
     .reduce((acc, r) => acc + num(r.payload.pesoNetto), 0);
   const usatoKg = rows
-    .filter((r) => r.tipo === "lavaggio_taglio" && r.lottoOrigine === lottoMag)
+    .filter((r) => r.tipo === "lavaggio_taglio" && lottoIn(r.lottoOrigine, lottoMag))
     .reduce((acc, r) => acc + num(r.payload.pesoPrelevatoKg), 0);
   return { ingressoKg, usatoKg, residuoKg: Math.max(0, +(ingressoKg - usatoKg).toFixed(1)) };
 }
 
 export function semilavoratoDisponibile(
   rows: HaccpCampoRegistrazione[],
-  lottoMag: string
+  lottoMag: string | string[]
 ): { tagliatoKg: number; usatoKg: number; residuoKg: number; hasLavaggio: boolean } {
   const lavaggi = rows.filter(
-    (r) => r.tipo === "lavaggio_taglio" && r.lottoOrigine === lottoMag
+    (r) => r.tipo === "lavaggio_taglio" && lottoIn(r.lottoOrigine, lottoMag)
   );
   const tagliatoKg = lavaggi.reduce((acc, r) => acc + num(r.payload.pesoTagliatoKg), 0);
   const usatoKg = rows
-    .filter((r) => r.tipo === "produzione" && r.lottoOrigine === lottoMag)
+    .filter((r) => r.tipo === "produzione" && lottoIn(r.lottoOrigine, lottoMag))
     .reduce((acc, r) => acc + num(r.payload.pesoIngressoKg), 0);
   return {
     tagliatoKg,
@@ -167,7 +172,7 @@ export function valutaCcp(tipo: HaccpCampoRegistrazione["tipo"], payload: Record
     if (num(payload.tempoContattoMin) < 3) allarmi.push("CCP1: contatto inferiore a 3 minuti");
   }
   if (tipo === "produzione") {
-    if (payload.articoloId === "A2G") {
+    if (payload.articoloGel === true || payload.articoloId === "A2G") {
       if (num(payload.ccp3Ph) >= 4.2) allarmi.push("CCP3: pH gel non inferiore a 4,2");
     } else {
       if (num(payload.ccp2Aw) >= 0.6) allarmi.push("CCP2: aW ≥ 0,60");
