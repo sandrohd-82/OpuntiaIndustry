@@ -130,3 +130,13 @@ export function dettaglioDocumentiLotto(lotto: HaccpCampoLottoUfficiale): string
 export function isLottoMagazzinoStorico(codice: string): boolean {
   return codice.trim().startsWith("MAG-");
 }
+
+export function prefissoLottoIngresso(dataIso: string): string {
+  const [y, m, d] = dataIso.split("-");
+  if (!y || !m || !d) return "";
+  return `${d}${m}${y.slice(2)}`;
+}
+
+export function etichettaQuantitaTipo(tipo: "reale" | "stimato"): string {
+  return tipo === "reale" ? "Certo" : "Approssimativo";
+}

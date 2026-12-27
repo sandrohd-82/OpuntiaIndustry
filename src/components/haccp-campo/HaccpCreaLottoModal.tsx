@@ -1,9 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { creaLottoHaccpCampoAction } from "@/app/actions/haccp-campo";
+import { useEffect, useMemo, useState } from "react";
+import {
+  anteprimaLottoHaccpCampoAction,
+  creaLottoHaccpCampoAction,
+} from "@/app/actions/haccp-campo";
 import { oggiIso } from "@/lib/haccp-campo/lotti";
-import type { HaccpCampoConfezionamento } from "@/lib/haccp-campo/lotti-ufficiali";
+import {
+  etichettaQuantitaTipo,
+  prefissoLottoIngresso,
+  type HaccpCampoConfezionamento,
+} from "@/lib/haccp-campo/lotti-ufficiali";
 import {
   etichettaFornitoreSop01,
   etichettaMateriaSop01,
@@ -11,6 +18,8 @@ import {
   materieDelFornitore,
   type HaccpCampoSop01Catalogo,
 } from "@/lib/haccp-campo/sop01";
+
+type QuantitaTipo = "reale" | "stimato";
 
 export function HaccpCreaLottoModal({
   sop01,
@@ -36,14 +45,32 @@ export function HaccpCreaLottoModal({
   const [ddt, setDdt] = useState("");
   const [ddtData, setDdtData] = useState("");
   const [quantita, setQuantita] = useState("");
+  const [quantitaTipo, setQuantitaTipo] = useState<QuantitaTipo>("stimato");
   const [confezionamentoId, setConfezionamentoId] = useState(confezionamenti[0]?.id ?? "");
   const [bins, setBins] = useState("");
   const [arrivato, setArrivato] = useState(oggiIso());
   const [note, setNote] = useState("");
+  const [lottoAnteprima, setLottoAnteprima] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const materie = materieDelFornitore(sop01, fornitoreId);
+  const fornitore = fornitori.find((item) => item.id === fornitoreId);
+  const materia = materie.find((item) => item.id === materiaId);
   const contenitore = confezionamenti.find((item) => item.id === confezionamentoId);
+  const prefisso = prefissoLottoIngresso(arrivato);
+
+  useEffect(() => {
+    let attivo = true;
+    setLottoAnteprima(prefisso ? `${prefisso}…` : "");
+    if (!arrivato) return;
+    void anteprimaLottoHaccpCampoAction(arrivato).then((res) => {
+      if (!attivo) return;
+      if (res.success) setLottoAnteprima(res.lottoCodice);
+    });
+    return () => {
+      attivo = false;
+    };
+  }, [arrivato, prefisso]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +82,7 @@ export function HaccpCreaLottoModal({
       ddt,
       ddtData: ddtData || null,
       quantita: Number(quantita),
+      quantitaTipo,
       confezionamentoId,
       bins: Number(bins),
       arrivato,
@@ -87,9 +115,29 @@ export function HaccpCreaLottoModal({
           </p>
           <h3 className="text-lg font-extrabold">Crea nuovo lotto</h3>
           <p className="text-xs text-slate-500">
-            Il sistema apre il foglio ingresso MP e genera il codice. Il lotto resta nel
-            gestionale anche dopo l&apos;azzeramento dei registri di prova.
+            Il codice si aggiorna con la data di arrivo. Gli altri dati compaiono
+            nell&apos;anteprima mentre li inserisci.
           </p>
+        </div>
+
+        <div className="rounded-2xl bg-emerald-50 px-3 py-3 text-sm text-emerald-950">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+            Anteprima lotto
+          </p>
+          <p className="text-lg font-extrabold">{lottoAnteprima || "—"}</p>
+          <p>{fornitore ? etichettaFornitoreSop01(fornitore) : "Fornitore da selezionare"}</p>
+          <p>{materia ? etichettaMateriaSop01(materia) : "Materia prima da selezionare"}</p>
+          <p>{ddt.trim() ? `DDT ${ddt.trim()}` : "DDT da inserire"}</p>
+          <p>
+            {quantita
+              ? `${quantita} · ${etichettaQuantitaTipo(quantitaTipo)}`
+              : `Peso da inserire · ${etichettaQuantitaTipo(quantitaTipo)}`}
+          </p>
+          <p>
+            {contenitore ? contenitore.nome : "Contenitore da selezionare"}
+            {bins ? ` · ${bins}` : ""}
+          </p>
+          <p>{arrivato ? `Arrivo ${arrivato.split("-").reverse().join("/")}` : "Data arrivo da inserire"}</p>
         </div>
 
         <label className="block">
@@ -104,9 +152,9 @@ export function HaccpCreaLottoModal({
             className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
           >
             <option value="">Seleziona…</option>
-            {fornitori.map((fornitore) => (
-              <option key={fornitore.id} value={fornitore.id}>
-                {etichettaFornitoreSop01(fornitore)}
+            {fornitori.map((item) => (
+              <option key={item.id} value={item.id}>
+                {etichettaFornitoreSop01(item)}
               </option>
             ))}
           </select>
@@ -122,9 +170,9 @@ export function HaccpCreaLottoModal({
             className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
           >
             <option value="">Seleziona…</option>
-            {materie.map((materia) => (
-              <option key={materia.id} value={materia.id}>
-                {etichettaMateriaSop01(materia)}
+            {materie.map((item) => (
+              <option key={item.id} value={item.id}>
+                {etichettaMateriaSop01(item)}
               </option>
             ))}
           </select>
@@ -151,7 +199,7 @@ export function HaccpCreaLottoModal({
         </label>
 
         <label className="block">
-          <span className="mb-1 block text-xs font-bold text-slate-700">Quantità arrivata</span>
+          <span className="mb-1 block text-xs font-bold text-slate-700">Peso / quantità arrivata</span>
           <input
             type="number"
             step="0.1"
@@ -162,6 +210,23 @@ export function HaccpCreaLottoModal({
             className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
           />
         </label>
+
+        <fieldset className="rounded-xl border border-slate-200 px-3 py-3">
+          <legend className="px-1 text-xs font-bold text-slate-700">Tipo peso</legend>
+          <div className="flex gap-4">
+            {(["stimato", "reale"] as const).map((tipo) => (
+              <label key={tipo} className="inline-flex items-center gap-2 text-sm font-semibold">
+                <input
+                  type="radio"
+                  name="quantitaTipo"
+                  checked={quantitaTipo === tipo}
+                  onChange={() => setQuantitaTipo(tipo)}
+                />
+                {etichettaQuantitaTipo(tipo)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <label className="block">
           <span className="mb-1 block text-xs font-bold text-slate-700">Tipo contenitore</span>

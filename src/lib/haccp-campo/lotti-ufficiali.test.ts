@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import {
   dettaglioDocumentiLotto,
   etichettaLottoUfficiale,
+  etichettaQuantitaTipo,
   isLottoMagazzinoStorico,
   mapConfezionamentiMp,
   mapLottiUfficiali,
+  prefissoLottoIngresso,
   trovaLottoUfficiale,
 } from "./lotti-ufficiali";
 
@@ -70,3 +72,7 @@ assert.equal(
   })[0]?.labelNumero,
   "Numero Bins"
 );
+assert.equal(prefissoLottoIngresso("2026-12-27"), "271226");
+assert.equal(etichettaQuantitaTipo("stimato"), "Approssimativo");
+assert.equal(etichettaQuantitaTipo("reale"), "Certo");
+

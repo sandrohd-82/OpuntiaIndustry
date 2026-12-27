@@ -564,6 +564,7 @@ const creaLottoSchema = z.object({
   bins: z.number().int().positive().max(500),
   arrivato: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   note: z.string().trim().max(2000).optional(),
+  quantitaTipo: z.enum(["reale", "stimato"]),
 });
 
 export async function creaLottoHaccpCampoAction(input: {
@@ -576,6 +577,7 @@ export async function creaLottoHaccpCampoAction(input: {
   bins: number;
   arrivato: string;
   note?: string;
+  quantitaTipo: "reale" | "stimato";
 }): Promise<
   | {
       success: true;
@@ -607,6 +609,7 @@ export async function creaLottoHaccpCampoAction(input: {
       p_ddt_data: parsed.data.ddtData ?? null,
       p_note: parsed.data.note ?? "",
       p_test: HACCP_CAMPO_MODALITA_TEST,
+      p_quantita_tipo: parsed.data.quantitaTipo,
     });
     if (error) return { success: false, error: error.message };
     const corpo = (data ?? {}) as { lotto_codice?: string; codice?: string; id?: string };
@@ -627,6 +630,7 @@ export async function creaLottoHaccpCampoAction(input: {
         foglioCodice,
         fornitoreId: parsed.data.fornitoreId,
         materiaPrimaId: parsed.data.materiaPrimaId,
+        quantitaTipo: parsed.data.quantitaTipo,
         ufficiale: haccpCampoUfficiale(),
       },
     });
@@ -646,6 +650,31 @@ export async function creaLottoHaccpCampoAction(input: {
     return {
       success: false,
       error: error instanceof Error ? error.message : "Creazione lotto non riuscita.",
+    };
+  }
+}
+
+export async function anteprimaLottoHaccpCampoAction(
+  arrivato: string
+): Promise<{ success: true; lottoCodice: string } | { success: false; error: string }> {
+  try {
+    const parsed = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).safeParse(arrivato);
+    if (!parsed.success) return { success: false, error: "Data di arrivo non valida." };
+    await requireHaccpCampoAccess();
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("haccp_campo_anteprima_lotto_ingresso_mp", {
+      p_arrivato: parsed.data,
+    });
+    if (error) return { success: false, error: error.message };
+    const corpo = (data ?? {}) as { lotto_codice?: string };
+    const lottoCodice = testo(corpo.lotto_codice);
+    if (!lottoCodice) return { success: false, error: "Anteprima lotto non disponibile." };
+    return { success: true, lottoCodice };
+  } catch (error) {
+    console.error("[haccp-campo] anteprima lotto", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Anteprima lotto non riuscita.",
     };
   }
 }
