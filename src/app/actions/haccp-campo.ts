@@ -9,7 +9,6 @@ import {
   haccpCampoUfficiale,
 } from "@/lib/haccp-campo/ambiente";
 import {
-  generaLottoMagazzino,
   generaLottoProduzione,
   generaLottoUnito,
   giacenzaMagazzino,
@@ -19,6 +18,11 @@ import {
   semilavoratoDisponibile,
   valutaCcp,
 } from "@/lib/haccp-campo/lotti";
+import {
+  mapLottiUfficiali,
+  trovaLottoUfficiale,
+  type HaccpCampoLottiUfficiali,
+} from "@/lib/haccp-campo/lotti-ufficiali";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
 import {
   mapSop01Catalogo,
@@ -105,6 +109,13 @@ async function caricaCatalogoSop01(): Promise<HaccpCampoSop01Catalogo> {
   return mapSop01Catalogo(data);
 }
 
+async function caricaLottiUfficiali(): Promise<HaccpCampoLottiUfficiali> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("haccp_campo_lotti_ufficiali");
+  if (error) throw new Error(error.message);
+  return mapLottiUfficiali(data);
+}
+
 function trovaFornitoreSop01(
   catalogo: HaccpCampoSop01Catalogo,
   fornitoreId: string
@@ -127,7 +138,35 @@ async function arricchisciPayloadSop01(
     return { payload };
   }
 
-  const fornitoreRaw = testo(payload.fornitoreId);
+  let nextPayload = payload;
+  if (tipo === "ricevimento") {
+    const codiceLotto = testo(payload.lottoUfficiale);
+    const supabaseLotto = await createClient();
+    const { data: esitoLotto, error: erroreLotto } = await supabaseLotto.rpc(
+      "haccp_campo_lotto_ufficiale_valida",
+      { p_codice: codiceLotto }
+    );
+    if (erroreLotto) return { error: erroreLotto.message };
+    if (String(esitoLotto ?? "") !== "ok") {
+      return { error: String(esitoLotto || "Lotto ufficiale non ammesso.") };
+    }
+    const lotti = await caricaLottiUfficiali();
+    const lotto = trovaLottoUfficiale(lotti, codiceLotto);
+    if (!lotto) {
+      return { error: "Il lotto ufficiale non è più disponibile." };
+    }
+    nextPayload = {
+      ...payload,
+      lottoUfficiale: lotto.codice,
+      lottoUfficialeId: lotto.id,
+      lottoUfficialeTipo: lotto.tipo,
+      fornitoreId: lotto.fornitoreId,
+      codMp: lotto.materiaPrimaId,
+      ddt: lotto.ddt || testo(payload.ddt),
+    };
+  }
+
+  const fornitoreRaw = testo(nextPayload.fornitoreId);
   if (tipo === "scarto" && !fornitoreRaw) {
     return { payload };
   }
@@ -135,7 +174,7 @@ async function arricchisciPayloadSop01(
     return { error: "Seleziona un fornitore ufficiale di materia prima." };
   }
 
-  const materiaRaw = testo(payload.codMp);
+  const materiaRaw = testo(nextPayload.codMp);
   if (tipo === "ricevimento" && !uuidSchema.safeParse(materiaRaw).success) {
     return { error: "Seleziona una materia prima ufficiale." };
   }
@@ -157,7 +196,7 @@ async function arricchisciPayloadSop01(
   }
 
   const next: Record<string, unknown> = {
-    ...payload,
+    ...nextPayload,
     fornitoreUuid: fornitore.id,
     fornitoreId: fornitore.codiceTarga,
     fornitoreNome: fornitore.ragioneSociale,
@@ -181,6 +220,7 @@ export async function caricaHaccpCampoAction(): Promise<
       success: true;
       catalogo: HaccpCampoCatalogo[];
       sop01: HaccpCampoSop01Catalogo;
+      lottiUfficiali: HaccpCampoLottiUfficiali;
       registrazioni: HaccpCampoRegistrazione[];
       operatore: string;
     }
@@ -189,13 +229,14 @@ export async function caricaHaccpCampoAction(): Promise<
   try {
     const { auth } = await requireHaccpCampoAccess();
     const supabase = await createClient();
-    const [catalogoRes, sop01, registrazioni] = await Promise.all([
+    const [catalogoRes, sop01, lottiUfficiali, registrazioni] = await Promise.all([
       supabase
         .from("haccp_ponte_catalogo")
         .select("id, tipo, codice, nome, dettaglio, payload, ordine")
         .is("deleted_at", null)
         .order("ordine", { ascending: true }),
       caricaCatalogoSop01(),
+      caricaLottiUfficiali(),
       listaRegistrazioniInterne(),
     ]);
     if (catalogoRes.error) return { success: false, error: catalogoRes.error.message };
@@ -205,6 +246,7 @@ export async function caricaHaccpCampoAction(): Promise<
         mapCatalogo(row as Record<string, unknown>)
       ),
       sop01,
+      lottiUfficiali,
       registrazioni,
       operatore: nomeOperatore(auth),
     };
@@ -238,13 +280,7 @@ function costruisciRiga(
   const nextPayload = { ...payload, operatore, data: dataLavoro };
 
   if (tipo === "ricevimento") {
-    const lotto = generaLottoMagazzino({
-      data: dataLavoro,
-      fornitoreId: testo(payload.fornitoreId),
-      codMp: testo(payload.codMp),
-      ddt: testo(payload.ddt),
-      progressivo: prog,
-    });
+    const lotto = testo(payload.lottoUfficiale);
     return {
       codice,
       dataLavoro,
@@ -441,6 +477,9 @@ function validaRegole(
   payload: Record<string, unknown>,
   esistenti: HaccpCampoRegistrazione[]
 ): string | null {
+  if (tipo === "ricevimento" && !testo(payload.lottoUfficiale)) {
+    return "Seleziona un lotto ufficiale di materia prima.";
+  }
   if (tipo === "lavaggio_taglio") {
     const lotto = testo(payload.lottoMagOrigine);
     const giac = giacenzaMagazzino(esistenti, lotto);
@@ -594,6 +633,9 @@ export async function salvaHaccpCampoAction(input: {
         fornitoreId: payload.fornitoreId ?? null,
         materiaPrimaId: payload.materiaPrimaId ?? null,
         codMp: payload.codMp ?? null,
+        lottoUfficiale: payload.lottoUfficiale ?? null,
+        lottoUfficialeId: payload.lottoUfficialeId ?? null,
+        lottoUfficialeTipo: payload.lottoUfficialeTipo ?? null,
       },
     });
 

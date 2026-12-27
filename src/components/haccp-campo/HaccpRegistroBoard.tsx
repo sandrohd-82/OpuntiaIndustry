@@ -10,6 +10,10 @@ import {
   semilavoratoDisponibile,
 } from "@/lib/haccp-campo/lotti";
 import {
+  etichettaLottoUfficiale,
+  trovaLottoUfficiale,
+} from "@/lib/haccp-campo/lotti-ufficiali";
+import {
   etichettaFornitoreSop01,
   etichettaMateriaSop01,
   fornitoriPerRicevimento,
@@ -43,7 +47,7 @@ function defaultValue(campo: HaccpCampoCampo): string | boolean {
 
 export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const registro = registroByTipo(tipo)!;
-  const { catalogo, sop01, registrazioni, loading, error, refresh } = useHaccpCampo();
+  const { catalogo, sop01, lottiUfficiali, registrazioni, loading, error, refresh } = useHaccpCampo();
   const [values, setValues] = useState<Record<string, string | boolean>>(() => {
     const init: Record<string, string | boolean> = {};
     for (const campo of registro.campi) init[campo.key] = defaultValue(campo);
@@ -124,6 +128,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
           label: c.dettaglio ? `${c.nome} · ${c.dettaglio}` : c.nome,
         }));
     }
+    if (campo.fromLotti === "ufficiale") {
+      return lottiUfficiali.lotti.map((lotto) => ({
+        value: lotto.codice,
+        label: etichettaLottoUfficiale(lotto),
+      }));
+    }
     if (campo.fromLotti === "magazzino") return lottiMagazzino;
     if (campo.fromLotti === "produzione") return lottiProduzione;
     if (campo.fromLotti === "triturato") return lottiTriturati;
@@ -134,6 +144,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   function onSelectChange(campo: HaccpCampoCampo, value: string) {
     setValues((prev) => {
       const next = { ...prev, [campo.key]: value };
+      if (campo.fromLotti === "ufficiale") {
+        const lotto = trovaLottoUfficiale(lottiUfficiali, value);
+        next.fornitoreId = lotto?.fornitoreId ?? "";
+        next.codMp = lotto?.materiaPrimaId ?? "";
+        if (lotto?.ddt) next.ddt = lotto.ddt;
+      }
       if (campo.anagrafica === "fornitore_mp") {
         const materie = materieDelFornitore(sop01, value);
         const attuale = String(prev.codMp ?? "");
@@ -188,6 +204,13 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         </p>
       ) : null}
 
+      {tipo === "ricevimento" && lottiUfficiali.lotti.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto ufficiale di materia prima. Identifica il lotto in magazzino
+          (LM-) oppure registra il foglio ingresso MP. I fogli di inventario prodotto
+          proprio non si usano in ricevimento.
+        </p>
+      ) : null}
       {tipo === "ricevimento" && fornitoriPerRicevimento(sop01).length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
           Nessun fornitore di materia prima abilitato con materie associate. Completa
@@ -221,7 +244,11 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
                   value={String(values[campo.key] ?? "")}
                   onChange={(e) => onSelectChange(campo, e.target.value)}
                   required={campo.required}
-                  disabled={campo.anagrafica === "materia_prima" && !String(values.fornitoreId ?? "")}
+                  disabled={
+                    (campo.anagrafica === "materia_prima" && !String(values.fornitoreId ?? "")) ||
+                    (tipo === "ricevimento" &&
+                      (campo.anagrafica === "fornitore_mp" || campo.anagrafica === "materia_prima"))
+                  }
                   className="w-full rounded-xl border border-slate-200 px-3 py-3 text-base"
                 >
                   <option value="">Seleziona…</option>

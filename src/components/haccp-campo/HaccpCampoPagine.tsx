@@ -113,7 +113,7 @@ export function HaccpLottiBoard() {
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Cerca lotto MAG / LOT / codice"
+        placeholder="Cerca lotto ufficiale / LOT / codice"
         className="w-full rounded-2xl border border-slate-200 px-3 py-3 text-base"
       />
       {hits.map((r) => (

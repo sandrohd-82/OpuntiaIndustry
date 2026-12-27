@@ -73,7 +73,7 @@ export type HaccpCampoCampo = {
   catalogo?: HaccpCampoCatalogoTipo;
   catalogoValue?: "codice" | "nome";
   anagrafica?: "fornitore_mp" | "materia_prima";
-  fromLotti?: "magazzino" | "produzione" | "triturato" | "campionamento";
+  fromLotti?: "ufficiale" | "magazzino" | "produzione" | "triturato" | "campionamento";
   hint?: string;
 };
 
@@ -90,11 +90,12 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
   {
     tipo: "ricevimento",
     titolo: "Ricevimento e stoccaggio fresco",
-    sottotitolo: "DDT, bins, peso, temperatura area ventilata",
+    sottotitolo: "Lotto ufficiale, DDT, bins, peso, temperatura area ventilata",
     sop: "SOP-01",
     prefisso: "RIC",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
+      { key: "lottoUfficiale", label: "Lotto ufficiale", kind: "select", required: true, fromLotti: "ufficiale" },
       { key: "fornitoreId", label: "Fornitore", kind: "select", required: true, anagrafica: "fornitore_mp" },
       { key: "codMp", label: "Materia prima", kind: "select", required: true, anagrafica: "materia_prima" },
       { key: "ddt", label: "N. DDT", kind: "text", required: true },
@@ -356,7 +357,7 @@ export const HACCP_CAMPO_SOP = [
   { code: "SOP-11", title: "Pulizia a Secco Zona Secca", target: "Divieto acqua nella zona polveri" },
   { code: "SOP-12", title: "Accesso Cisterna 15.000 L", target: "Permesso lavoro e doppio operatore" },
   { code: "SOP-13", title: "Monitoraggio Termo-Igrometrico", target: "Fresco 10-18°C • Secco T < 25°C, UR < 60%" },
-  { code: "SOP-14", title: "Rintracciabilità & Quarantena", target: "MAG → LOT → DDT uscita" },
+  { code: "SOP-14", title: "Rintracciabilità & Quarantena", target: "Lotto ufficiale MP → LOT → DDT uscita" },
   { code: "SOP-15", title: "Carico & Spedizioni B2B — CCP5", target: "Imballi, mezzo, sigillo, CoA" },
 ] as const;
 

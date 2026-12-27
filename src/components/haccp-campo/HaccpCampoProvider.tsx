@@ -11,6 +11,7 @@ import {
 } from "react";
 import { caricaHaccpCampoAction } from "@/app/actions/haccp-campo";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
+import type { HaccpCampoLottiUfficiali } from "@/lib/haccp-campo/lotti-ufficiali";
 import type { HaccpCampoSop01Catalogo } from "@/lib/haccp-campo/sop01";
 import type {
   HaccpCampoCatalogo,
@@ -21,6 +22,7 @@ import { createClient } from "@/lib/supabase/client";
 type HaccpCampoContextValue = {
   catalogo: HaccpCampoCatalogo[];
   sop01: HaccpCampoSop01Catalogo;
+  lottiUfficiali: HaccpCampoLottiUfficiali;
   registrazioni: HaccpCampoRegistrazione[];
   operatore: string;
   loading: boolean;
@@ -34,6 +36,7 @@ const HaccpCampoContext = createContext<HaccpCampoContextValue | null>(null);
 export function HaccpCampoProvider({ children }: { children: ReactNode }) {
   const [catalogo, setCatalogo] = useState<HaccpCampoCatalogo[]>([]);
   const [sop01, setSop01] = useState<HaccpCampoSop01Catalogo>({ fornitori: [] });
+  const [lottiUfficiali, setLottiUfficiali] = useState<HaccpCampoLottiUfficiali>({ lotti: [] });
   const [registrazioni, setRegistrazioni] = useState<HaccpCampoRegistrazione[]>([]);
   const [operatore, setOperatore] = useState("");
   const [loading, setLoading] = useState(true);
@@ -49,6 +52,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
     }
     setCatalogo(res.catalogo);
     setSop01(res.sop01);
+    setLottiUfficiali(res.lottiUfficiali);
     setRegistrazioni(res.registrazioni);
     setOperatore(res.operatore);
     setError(null);
@@ -119,6 +123,20 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
           void refresh();
         }
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "magazzino_mp_lotti" },
+        () => {
+          void refresh();
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "produzione_fogli_ingresso_mp" },
+        () => {
+          void refresh();
+        }
+      )
       .subscribe((status) => {
         setLive(status === "SUBSCRIBED");
       });
@@ -132,6 +150,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
     () => ({
       catalogo,
       sop01,
+      lottiUfficiali,
       registrazioni,
       operatore,
       loading,
@@ -139,7 +158,7 @@ export function HaccpCampoProvider({ children }: { children: ReactNode }) {
       live,
       refresh,
     }),
-    [catalogo, sop01, registrazioni, operatore, loading, error, live, refresh]
+    [catalogo, sop01, lottiUfficiali, registrazioni, operatore, loading, error, live, refresh]
   );
 
   return (
