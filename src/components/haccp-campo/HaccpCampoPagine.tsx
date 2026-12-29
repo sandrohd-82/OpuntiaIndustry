@@ -228,8 +228,8 @@ export function HaccpInstallaBoard({
     <div className="space-y-3">
       <h2 className="text-xl font-extrabold">Installa su telefono</h2>
       <p className="text-sm text-slate-500">
-        Senza App Store l&apos;interfaccia da smartphone resta quella ufficiale: stesso login,
-        stessi registri, aggiornamento immediato.
+        Da telefono si entra nel gestionale con lo stesso login, compreso il codice via email.
+        L&apos;icona apre Opuntia Industry.
       </p>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <p className="text-sm font-extrabold">Apple / iPhone</p>
@@ -271,7 +271,7 @@ export function HaccpInstallaBoard({
         )}
       </section>
       <a
-        href="/haccp"
+        href="/app/dashboard"
         className="block rounded-2xl bg-[#1b4332] p-4 text-center text-sm font-bold text-white"
       >
         Apri Opuntia Industry nel browser

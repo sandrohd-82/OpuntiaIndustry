@@ -1,18 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import {
   createAutistaIngressoAction,
   listContattiIngressoRubricaAction,
   listMansioniIngressoRubricaAction,
 } from "@/app/actions/produzione-ingresso-mp";
-import {
-  listRubricaContattiAction,
-  listRubricaMansioniAction,
-} from "@/app/actions/rubrica";
-import { RubricaContattoFormModal } from "@/components/amministrazione/RubricaContattoFormModal";
 import { SelectMenu } from "@/components/ui/SelectMenu";
 import {
   displayContattoName,
@@ -45,8 +39,6 @@ export function AutistaIngressoScrematura({
   onError,
   onCreated,
 }: Props) {
-  const pathname = usePathname();
-  const appMobile = pathname.startsWith("/haccp");
   const [mansioni, setMansioni] = useState<RubricaMansione[]>([]);
   const [nuovoNome, setNuovoNome] = useState("");
   const [nuovoCognome, setNuovoCognome] = useState("");
@@ -68,10 +60,7 @@ export function AutistaIngressoScrematura({
   }, [query]);
 
   useEffect(() => {
-    void (appMobile
-      ? listMansioniIngressoRubricaAction()
-      : listRubricaMansioniAction()
-    ).then((res) => {
+    void listMansioniIngressoRubricaAction().then((res) => {
       if (!res.success) {
         onError?.(res.error);
         setMansioniReady(true);
@@ -83,25 +72,16 @@ export function AutistaIngressoScrematura({
       setMansioniReady(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appMobile]);
+  }, []);
 
   useEffect(() => {
     if (!mansioniReady) return;
     let cancelled = false;
     setFetching(true);
-    void (appMobile
-      ? listContattiIngressoRubricaAction({
-          query: debouncedQuery,
-          mansioneId: filtro || null,
-        })
-      : listRubricaContattiAction({
-          query: debouncedQuery,
-          mansioneId: filtro || null,
-          skipScope: true,
-          preferAziendaTipo: defaultAziendaId ? defaultAziendaTipo : undefined,
-          preferAziendaId: defaultAziendaId || null,
-        })
-    ).then((res) => {
+    void listContattiIngressoRubricaAction({
+      query: debouncedQuery,
+      mansioneId: filtro || null,
+    }).then((res) => {
       if (cancelled) return;
       setFetching(false);
       if (!res.success) {
@@ -120,7 +100,6 @@ export function AutistaIngressoScrematura({
     onError,
     defaultAziendaId,
     defaultAziendaTipo,
-    appMobile,
   ]);
 
   const loading = fetching || query !== debouncedQuery;
@@ -214,7 +193,7 @@ export function AutistaIngressoScrematura({
         </button>
       ) : null}
 
-      {showRubrica && appMobile ? (
+      {showRubrica ? (
         <div className="space-y-2 rounded-xl border border-[var(--border)] bg-white p-3">
           <p className="text-sm font-semibold">Nuovo autista</p>
           <input
@@ -302,41 +281,6 @@ export function AutistaIngressoScrematura({
         </div>
       ) : null}
 
-      {showRubrica && !appMobile ? (
-        <RubricaContattoFormModal
-          elevated
-          testMode={testMode}
-          defaultMansioneId={filtro}
-          defaultAziendaTipo={defaultAziendaId ? defaultAziendaTipo : "nessuna"}
-          defaultAziendaId={defaultAziendaId}
-          defaultAziendaLabel={defaultAziendaLabel}
-          lockToThisAzienda={Boolean(defaultAziendaId)}
-          onClose={() => setShowRubrica(false)}
-          onCreated={(item) => {
-            setContatti((cur) =>
-              cur.some((c) => c.id === item.id) ? cur : [...cur, item]
-            );
-            if (item.mansioneId && !mansioni.some((m) => m.id === item.mansioneId)) {
-              void (appMobile
-                ? listMansioniIngressoRubricaAction()
-                : listRubricaMansioniAction()
-              ).then((res) => {
-                if (res.success) setMansioni(res.items);
-              });
-            }
-            const autista = mansioni.find((m) => m.codice === "autista");
-            if (autista) setFiltro(autista.id);
-            onCreated?.(item);
-            onChange(item.id, item);
-            if (testMode) {
-              onTestNotice?.(
-                `Contatto ${displayContattoName(item)} valido. Non salvato in rubrica.`
-              );
-            }
-            setShowRubrica(false);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

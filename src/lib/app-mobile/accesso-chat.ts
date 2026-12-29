@@ -23,7 +23,10 @@ export function utenteHaChatApp(auth: AuthContext): boolean {
 
 export async function requireAppChatAccess() {
   const auth = await getAuthContext();
-  if (!auth) redirect("/login?redirect=/haccp/chat");
-  if (!utenteHaChatApp(auth)) redirect("/haccp");
+  if (!auth) redirect("/login?redirect=/app/chat");
+  if (!utenteHaChatApp(auth)) redirect("/app/dashboard");
+  if (!auth.isSecondFactorVerified) {
+    redirect("/verify-email?redirect=/app/chat");
+  }
   return { auth };
 }

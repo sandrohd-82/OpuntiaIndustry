@@ -10,4 +10,4 @@ export function isSmartphoneUserAgent(ua: string | null | undefined): boolean {
   );
 }
 
-export const APP_MOBILE_HOME = "/haccp";
+export const APP_MOBILE_HOME = "/app/dashboard";

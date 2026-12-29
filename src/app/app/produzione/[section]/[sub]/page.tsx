@@ -24,6 +24,7 @@ import { listHaccpRoutineAction } from "@/app/actions/haccp";
 import { listHaccpLineeGuidaAction } from "@/app/actions/haccp-linee-guida";
 import { Suspense } from "react";
 import { requireAreaAccess } from "@/lib/areas/guard";
+import { requireFoglioIngressoMpAccess } from "@/lib/produzione/foglio-ingresso-accesso";
 import { nomeFirmaFoglio } from "@/lib/produzione/foglio-ingresso-sop01";
 import { requireOrdiniDaProcessarePageAccess } from "@/lib/auth/ordini-access";
 import { resolveProduzioneDynamic } from "../../_resolve";
@@ -34,7 +35,12 @@ type Props = {
 };
 
 export default async function ProduzioneSubPage({ params, searchParams }: Props) {
-  await requireAreaAccess("produzione");
+  const anteprima = await params;
+  if (anteprima.section === "foglio-ingresso-mp") {
+    await requireFoglioIngressoMpAccess();
+  } else {
+    await requireAreaAccess("produzione");
+  }
 
   const { section, sub } = await params;
   const query = await searchParams;
@@ -77,7 +83,7 @@ export default async function ProduzioneSubPage({ params, searchParams }: Props)
   if (!page) notFound();
 
   if (section === "foglio-ingresso-mp" && sub === "nuovo") {
-    const access = await requireAreaAccess("produzione");
+    const access = await requireFoglioIngressoMpAccess();
     return (
       <>
         <AppHeader title={page.label} subtitle={page.description} />

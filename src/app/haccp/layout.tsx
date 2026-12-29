@@ -5,7 +5,7 @@ import { utenteHaChatApp, utenteHaHaccpApp } from "@/lib/app-mobile/accesso-chat
 
 export const metadata: Metadata = {
   title: "Opuntia Industry",
-  description: "App ufficiale smartphone: aree pronte, accesso con email e password del gestionale",
+  description: "Gestionale Opuntia Industry: accesso con email, password e codice via email",
   manifest: "/haccp-campo.webmanifest",
   appleWebApp: {
     capable: true,

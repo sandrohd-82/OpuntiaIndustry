@@ -1,7 +1,5 @@
-import { HaccpCampoHome } from "@/components/haccp-campo/HaccpCampoHome";
-import { requireHaccpCampoOperativo } from "@/lib/haccp-campo/accesso";
+import { redirect } from "next/navigation";
 
-export default async function HaccpCampoPage() {
-  await requireHaccpCampoOperativo();
-  return <HaccpCampoHome />;
+export default function HaccpHomePage() {
+  redirect("/app/dashboard");
 }

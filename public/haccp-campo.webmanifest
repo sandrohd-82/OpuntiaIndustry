@@ -1,8 +1,8 @@
 {
   "name": "Opuntia Industry",
   "short_name": "Opuntia",
-  "start_url": "/haccp",
-  "scope": "/haccp",
+  "start_url": "/app/dashboard",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#1b4332",

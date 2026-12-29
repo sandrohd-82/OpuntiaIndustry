@@ -24,7 +24,7 @@ public class ChatPushService extends FirebaseMessagingService {
     public void onMessageReceived(RemoteMessage message) {
         String title = "Opuntia Industry";
         String body = "Nuovo messaggio";
-        String href = "https://www.opuntiaindustry.com/haccp/chat";
+        String href = "https://www.opuntiaindustry.com/app/chat";
         if (message.getNotification() != null) {
             if (message.getNotification().getTitle() != null) {
                 title = message.getNotification().getTitle();

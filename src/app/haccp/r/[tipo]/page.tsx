@@ -1,6 +1,4 @@
 import { notFound, redirect } from "next/navigation";
-import { HaccpRegistroBoard } from "@/components/haccp-campo/HaccpRegistroBoard";
-import { requireHaccpCampoOperativo } from "@/lib/haccp-campo/accesso";
 import { isHaccpCampoTipo } from "@/lib/haccp-campo/tipi";
 
 export default async function HaccpRegistroPage({
@@ -8,9 +6,10 @@ export default async function HaccpRegistroPage({
 }: {
   params: Promise<{ tipo: string }>;
 }) {
-  await requireHaccpCampoOperativo();
   const { tipo } = await params;
   if (!isHaccpCampoTipo(tipo)) notFound();
-  if (tipo === "ricevimento") redirect("/haccp/foglio-ingresso-mp/nuovo");
-  return <HaccpRegistroBoard tipo={tipo} />;
+  if (tipo === "ricevimento") {
+    redirect("/app/produzione/foglio-ingresso-mp/nuovo");
+  }
+  redirect(`/app/produzione/controlli-haccp/${tipo}`);
 }

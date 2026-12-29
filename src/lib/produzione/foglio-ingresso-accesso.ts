@@ -4,11 +4,11 @@ import {
   isAdminLikeProfile,
   isUnrestrictedSuperadmin,
 } from "@/lib/auth/roles";
-import { utenteHaHaccpApp } from "@/lib/app-mobile/accesso-chat";
-
 export async function requireFoglioIngressoMpAccess() {
   const auth = await getAuthContext();
-  if (!auth) redirect("/login?redirect=/haccp/foglio-ingresso-mp");
+  if (!auth) {
+    redirect("/login?redirect=/app/produzione/foglio-ingresso-mp");
+  }
 
   const areaOk =
     isUnrestrictedSuperadmin(auth) ||
@@ -17,8 +17,8 @@ export async function requireFoglioIngressoMpAccess() {
     userCanAccessArea(auth.areas, "magazzino");
   if (!areaOk) notFound();
 
-  if (!auth.isSecondFactorVerified && !utenteHaHaccpApp(auth)) {
-    redirect("/verify-email");
+  if (!auth.isSecondFactorVerified) {
+    redirect("/verify-email?redirect=/app/produzione/foglio-ingresso-mp");
   }
   return { auth };
 }

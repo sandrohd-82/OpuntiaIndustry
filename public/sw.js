@@ -25,7 +25,7 @@ function payloadFromPush(event) {
   return {
     title: data.title || notification.title || raw.title || "Opuntia Industry",
     body: data.body || notification.body || raw.body || "",
-    href: data.href || raw.href || data.link || "/haccp",
+    href: data.href || raw.href || data.link || "/app/dashboard",
     tipo: data.tipo || raw.tipo || "sistema",
     entityId: data.entityId || raw.entityId || "",
     tag: data.tag || raw.tag || "",
@@ -64,7 +64,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const href = event.notification.data?.href || "/haccp";
+  const href = event.notification.data?.href || "/app/dashboard";
   event.waitUntil(
     (async () => {
       const url = new URL(href, self.location.origin).href;

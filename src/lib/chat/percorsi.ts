@@ -16,22 +16,20 @@ export function chatPercorsi(base: string) {
 }
 
 export function chatHrefPerPiattaforma(
-  platform: string | null | undefined,
+  _platform: string | null | undefined,
   desktopHref: string
 ): string {
-  const mobile =
-    platform === "android" || platform === "ios" || platform === "web-app";
-  if (!mobile) return desktopHref;
-  if (desktopHref === CHAT_BASE_DESKTOP || desktopHref.startsWith(`${CHAT_BASE_DESKTOP}/`)) {
-    return `${CHAT_BASE_APP}${desktopHref.slice(CHAT_BASE_DESKTOP.length)}`;
-  }
   return desktopHref;
 }
 
-export function mappaChatDesktopSuApp(pathname: string): string | null {
-  if (pathname === CHAT_BASE_DESKTOP) return CHAT_BASE_APP;
-  if (pathname.startsWith(`${CHAT_BASE_DESKTOP}/`)) {
-    return `${CHAT_BASE_APP}${pathname.slice(CHAT_BASE_DESKTOP.length)}`;
+export function mappaChatAppSuDesktop(pathname: string): string | null {
+  if (pathname === CHAT_BASE_APP) return CHAT_BASE_DESKTOP;
+  if (pathname.startsWith(`${CHAT_BASE_APP}/`)) {
+    return `${CHAT_BASE_DESKTOP}${pathname.slice(CHAT_BASE_APP.length)}`;
   }
   return null;
+}
+
+export function mappaChatDesktopSuApp(pathname: string): string | null {
+  return mappaChatAppSuDesktop(pathname) ? pathname : null;
 }

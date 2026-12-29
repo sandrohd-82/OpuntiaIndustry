@@ -16,7 +16,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 public class MainActivity extends AppCompatActivity {
-    private static final String START_URL = "https://www.opuntiaindustry.com/haccp";
+    private static final String START_URL = "https://www.opuntiaindustry.com/app/dashboard";
     private WebView webView;
 
     public class NativeBridge {

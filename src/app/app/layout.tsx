@@ -7,6 +7,7 @@ import {
   isUnrestrictedSuperadmin,
 } from "@/lib/auth/roles";
 import { AppSidebar } from "@/components/layout/AppSidebar";
+import { AppGestionaleFrame } from "@/components/layout/AppGestionaleFrame";
 import { InstantNavOverlay } from "@/components/layout/InstantNavOverlay";
 import { TrelloSchedeSentinella } from "@/components/kanban/TrelloSchedeSentinella";
 import { PageAccessToggle } from "@/components/layout/PageAccessToggle";
@@ -217,25 +218,27 @@ export default async function AppLayout({
       canElaboraContabilita={canElaboraContabilita}
     >
     <PushNotificationsProvider>
-    <div className="flex min-h-screen">
-      <AppSidebar
-        areas={menuAreas}
-        userName={userName}
-        roleName={roleName}
-        userId={auth.userId}
-        isSuperadmin={isSuperadminProfile(auth.profile)}
-        isAdminLike={isAdminLikeProfile(auth.profile)}
-        canImpersonate={canImpersonate}
-        canCreateProfiles={canCreateProfiles}
-        impersonating={auth.impersonating}
-        actorName={actorName}
-        statoOperativo={stato}
-        giaAttivato={isProfileAlreadyEnabled(auth.profile)}
-        pageAccess={pageAccess}
-        testMenuMode={testMenuMode}
-        applyPageFilter={applyPageFilter && !testMenuMode}
-      />
-
+    <AppGestionaleFrame
+      sidebar={
+        <AppSidebar
+          areas={menuAreas}
+          userName={userName}
+          roleName={roleName}
+          userId={auth.userId}
+          isSuperadmin={isSuperadminProfile(auth.profile)}
+          isAdminLike={isAdminLikeProfile(auth.profile)}
+          canImpersonate={canImpersonate}
+          canCreateProfiles={canCreateProfiles}
+          impersonating={auth.impersonating}
+          actorName={actorName}
+          statoOperativo={stato}
+          giaAttivato={isProfileAlreadyEnabled(auth.profile)}
+          pageAccess={pageAccess}
+          testMenuMode={testMenuMode}
+          applyPageFilter={applyPageFilter && !testMenuMode}
+        />
+      }
+    >
       <div className="relative flex min-w-0 flex-1 flex-col">
         <InstantNavOverlay />
         <TrelloSchedeSentinella />
@@ -284,7 +287,7 @@ export default async function AppLayout({
         </>
       ) : null}
       <LeadPromozioneGate />
-    </div>
+    </AppGestionaleFrame>
     </PushNotificationsProvider>
     </SensitiveAuthProvider>
   );

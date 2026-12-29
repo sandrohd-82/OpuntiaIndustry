@@ -23,7 +23,6 @@ import {
 } from "@/lib/auth/stato-operativo";
 import { endImpersonationOnLogout } from "@/app/actions/impersonation";
 import {
-  isHaccpCampoPath,
   safePostLoginRedirect,
   verifyEmailPath,
 } from "@/lib/auth/redirect-sicuro";
@@ -117,13 +116,6 @@ export async function signInWithPassword(
     const redirectDopoLogin = safePostLoginRedirect(
       String(formData.get("redirect") ?? "")
     );
-
-    if (isHaccpCampoPath(redirectDopoLogin)) {
-      return {
-        success: true,
-        redirectTo: redirectDopoLogin,
-      };
-    }
 
     const otpResult = await sendEmailOtp("accesso");
     if (!otpResult.success) {

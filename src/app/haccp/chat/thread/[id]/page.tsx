@@ -1,19 +1,10 @@
-import { ChatThreadBoard } from "@/components/chat/ChatThreadBoard";
-import { requireAppChatAccess } from "@/lib/app-mobile/accesso-chat";
-import { isAdminLikeProfile } from "@/lib/auth/roles";
+import { redirect } from "next/navigation";
 
-type Props = { params: Promise<{ id: string }> };
-
-export default async function AppChatThreadPage({ params }: Props) {
-  const { auth } = await requireAppChatAccess();
+export default async function AppChatThreadPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = await params;
-  return (
-    <div className="flex min-h-[calc(100dvh-11rem)] flex-1 flex-col">
-      <ChatThreadBoard
-        userId={auth.userId}
-        conversationId={id}
-        isAdmin={isAdminLikeProfile(auth.profile)}
-      />
-    </div>
-  );
+  redirect(`/app/chat/thread/${id}`);
 }

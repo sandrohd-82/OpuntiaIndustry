@@ -34,17 +34,17 @@ export const APP_MOBILE_AREE_PRONTE: readonly AppMobileRamo[] = [
           {
             slug: "nuovo",
             label: "Nuovo",
-            href: "/haccp/foglio-ingresso-mp/nuovo",
+            href: "/app/produzione/foglio-ingresso-mp/nuovo",
           },
           {
             slug: "aperti",
             label: "Aperti",
-            href: "/haccp/foglio-ingresso-mp/aperti",
+            href: "/app/produzione/foglio-ingresso-mp/aperti",
           },
           {
             slug: "storico",
             label: "Storico",
-            href: "/haccp/foglio-ingresso-mp/storico",
+            href: "/app/produzione/foglio-ingresso-mp/storico",
           },
         ],
       },
@@ -54,7 +54,7 @@ export const APP_MOBILE_AREE_PRONTE: readonly AppMobileRamo[] = [
         children: HACCP_CAMPO_REGISTRI_OPERATIVI.map((registro) => ({
           slug: registro.tipo,
           label: registro.titolo,
-          href: `/haccp/r/${registro.tipo}`,
+          href: `/app/produzione/controlli-haccp/${registro.tipo}`,
         })),
       },
     ],

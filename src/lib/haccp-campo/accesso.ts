@@ -5,17 +5,20 @@ import { utenteHaChatApp, utenteHaHaccpApp } from "@/lib/app-mobile/accesso-chat
 export async function requireHaccpCampoOperativo() {
   const access = await requireHaccpCampoAccess();
   if (!utenteHaHaccpApp(access.auth)) {
-    redirect("/haccp/chat");
+    redirect("/app/chat");
   }
   return access;
 }
 
 export async function requireHaccpCampoAccess() {
   const auth = await getAuthContext();
-  if (!auth) redirect("/login?redirect=/haccp");
+  if (!auth) redirect("/login?redirect=/app/dashboard");
 
   if (!utenteHaHaccpApp(auth) && !utenteHaChatApp(auth)) {
     redirect("/accesso-app");
+  }
+  if (!auth.isSecondFactorVerified) {
+    redirect("/verify-email?redirect=/app/dashboard");
   }
   return { auth };
 }
