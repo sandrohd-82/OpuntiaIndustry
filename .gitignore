@@ -49,3 +49,4 @@ apps/haccp-campo-android/.gradle/
 apps/haccp-campo-android/local.properties
 apps/haccp-campo-android/app/build/
 apps/haccp-campo-android/build/
+apps/haccp-campo-android/app/google-services.json
