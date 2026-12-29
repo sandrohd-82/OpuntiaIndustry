@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: da aggiornare dopo il push spedizioni  
+Ultimo commit di questo lavoro: `024f8fde5012`  
 Produzione: https://www.opuntiaindustry.com/haccp
 
 Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `origin/main`.
@@ -37,7 +37,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Data arrivo e ora salvataggio | A | Arrivo sul foglio; ogni salvataggio tiene data e ora Europe/Rome | `ee9c1114ff07` |
 | Lavaggio, produzione, triturazione, unione | A | Lavaggio/produzione sui lotti ufficiali ricevuti; produzione genera `L-`; niente `FL-` e niente movimento magazzino | `8a32cdf60fcc` |
 | Campionamento, referti, quarantena | A | Solo lotti `L-` già prodotti o uniti; controlli sul ponte; locali ancora ponte | `eaed1705bad7` |
-| Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | da registrare dopo il push |
+| Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | `024f8fde5012` |
 
 ### Regole già in vigore
 
