@@ -1596,7 +1596,7 @@ export async function chiudiFoglioIngressoMpAction(
   const { data } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .select(
-      "lotto_codice, documento_stato, versione, origine, temp_area_ventilata_c, esito_ricevimento, note, nc_note, carico_lato_destro_path, carico_lato_sinistro_path"
+      "lotto_codice, documento_stato, versione, origine, fornitore_id, materia_prima_id, quantita, mezzo_id, autista_contatto_id, operatore_muletto_id, temp_area_ventilata_c, esito_ricevimento, note, nc_note, carico_lato_destro_path, carico_lato_sinistro_path"
     )
     .eq("id", foglioId)
     .is("deleted_at", null)
@@ -1606,11 +1606,29 @@ export async function chiudiFoglioIngressoMpAction(
   if (row.documento_stato === "chiuso") {
     return { success: false, error: "Il foglio è già firmato." };
   }
+  const { data: confezioni } = await supabase
+    .from("produzione_fogli_ingresso_confezioni")
+    .select("confezionamento_id, quantita_confezioni")
+    .eq("foglio_id", foglioId);
+  const confezioniOk = ((confezioni ?? []) as Array<{
+    confezionamento_id: string | null;
+    quantita_confezioni: number | null;
+  }>).some(
+    (c) =>
+      Boolean(c.confezionamento_id) && Number(c.quantita_confezioni ?? 0) > 0
+  );
   const firmaErr = foglioFirmaErrore({
     origine: row.origine,
     lottoCodice: row.lotto_codice,
+    fornitoreId: row.fornitore_id,
+    materiaPrimaId: row.materia_prima_id,
+    quantita: row.quantita,
+    confezioniOk,
     caricoLatoDestroPath: row.carico_lato_destro_path,
     caricoLatoSinistroPath: row.carico_lato_sinistro_path,
+    mezzoId: row.mezzo_id,
+    autistaContattoId: row.autista_contatto_id,
+    operatoreMulettoId: row.operatore_muletto_id,
     tempAreaVentilataC:
       row.temp_area_ventilata_c == null ? null : Number(row.temp_area_ventilata_c),
     esitoRicevimento: row.esito_ricevimento ?? null,
@@ -1917,8 +1935,17 @@ export async function provaFoglioIngressoMpAction(raw: unknown): Promise<
     const firmaErr = foglioFirmaErrore({
       origine: "ingresso",
       lottoCodice: lottoEsistente ?? (generaLotto ? "ANTEPRIMA" : null),
+      fornitoreId: v.fornitoreId,
+      materiaPrimaId: v.materiaPrimaId,
+      quantita: v.quantita,
+      confezioniOk: v.confezioni.some(
+        (c) => Boolean(c.confezionamentoId) && Number(c.quantitaConfezioni) > 0
+      ),
       caricoLatoDestroPath: v.caricoLatoDestroPath,
       caricoLatoSinistroPath: v.caricoLatoSinistroPath,
+      mezzoId: v.mezzoId,
+      autistaContattoId: v.autistaContattoId,
+      operatoreMulettoId: v.operatoreMulettoId,
       tempAreaVentilataC: v.tempAreaVentilataC ?? null,
       esitoRicevimento: v.esitoRicevimento ?? null,
       note: v.note ?? "",

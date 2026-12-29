@@ -51,7 +51,8 @@ import {
 } from "@/lib/produzione/ingresso-mp-unita";
 import { foglioIngressoBase } from "@/lib/produzione/foglio-ingresso-percorsi";
 import {
-  foglioFirmaErrore,
+  foglioFirmaCampiMancanti,
+  type FoglioFirmaCampo,
   VALUTAZIONI_FORNITURA,
   type ValutazioneFornitura,
 } from "@/lib/produzione/foglio-ingresso-sop01";
@@ -129,6 +130,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const [note, setNote] = useState("");
   const [tempArea, setTempArea] = useState("");
   const [esitoRicevimento, setEsitoRicevimento] = useState("");
+  const [campiRossi, setCampiRossi] = useState<FoglioFirmaCampo[]>([]);
   const [generaAperto, setGeneraAperto] = useState(!foglioId);
   const [righe, setRighe] = useState<
     Array<{ confezionamentoId: string; quantitaConfezioni: string }>
@@ -157,6 +159,15 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const locked = item?.documentoStato === "chiuso";
   const lottoGiaCreato = Boolean(item?.lottoCodice);
   const identitaLocked = locked || lottoGiaCreato;
+  const campoRosso = (campo: FoglioFirmaCampo) => campiRossi.includes(campo);
+  const classeCampo = (campo: FoglioFirmaCampo, base: string) =>
+    campoRosso(campo)
+      ? `${base} border-red-600 ring-2 ring-red-600`
+      : base;
+  const classeBlocco = (campo: FoglioFirmaCampo) =>
+    campoRosso(campo)
+      ? "scroll-mt-20 rounded-xl ring-2 ring-red-600"
+      : "scroll-mt-20";
 
   function addFornitoreLocale(item: FornitoreIngressoOpt) {
     setFornitori((cur) =>
@@ -481,22 +492,78 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
     router.push(`${basePath}/aperti`);
   }
 
-  async function firmaDocumento() {
-    setError(null);
-    setTestNotice(null);
-    const firmaErr = foglioFirmaErrore({
+  function campiFirmaCorrenti() {
+    const temp = tempArea.trim()
+      ? Number(tempArea.replace(",", "."))
+      : null;
+    return foglioFirmaCampiMancanti({
       origine: item?.origine,
       lottoCodice: lottoMostrato,
+      fornitoreId,
+      materiaPrimaId,
+      quantita,
+      confezioniOk: righe.some((r) => {
+        const n = Number(String(r.quantitaConfezioni).replace(",", ".").trim());
+        return Boolean(r.confezionamentoId) && Number.isFinite(n) && n > 0;
+      }),
       caricoLatoDestroPath: caricoDestroPath,
       caricoLatoSinistroPath: caricoSinistroPath,
-      tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
+      mezzoId,
+      autistaContattoId: autistaId,
+      operatoreMulettoId: operatoreId,
+      tempAreaVentilataC: temp != null && Number.isFinite(temp) ? temp : null,
       esitoRicevimento: esitoRicevimento || null,
       note,
     });
-    if (firmaErr) {
-      setError(firmaErr);
+  }
+
+  function scorriAlPrimoCampo(campo: FoglioFirmaCampo) {
+    window.requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-campo-firma="${campo}"]`);
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  useEffect(() => {
+    if (campiRossi.length === 0) return;
+    const ancora = new Set(campiFirmaCorrenti().map((c) => c.campo));
+    setCampiRossi((cur) => {
+      const next = cur.filter((campo) => ancora.has(campo));
+      return next.length === cur.length ? cur : next;
+    });
+    // Ricalcolo solo quando cambiano i valori del foglio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    fornitoreId,
+    materiaPrimaId,
+    quantita,
+    righe,
+    caricoDestroPath,
+    caricoSinistroPath,
+    mezzoId,
+    autistaId,
+    operatoreId,
+    tempArea,
+    esitoRicevimento,
+    note,
+    item?.origine,
+  ]);
+
+  async function firmaDocumento() {
+    setError(null);
+    setTestNotice(null);
+    if (!lottoMostrato) {
+      setError("Genera prima il codice lotto.");
       return;
     }
+    const mancanti = campiFirmaCorrenti();
+    if (mancanti.length > 0) {
+      setCampiRossi(mancanti.map((c) => c.campo));
+      setError(mancanti[0].messaggio);
+      scorriAlPrimoCampo(mancanti[0].campo);
+      return;
+    }
+    setCampiRossi([]);
     if (testMode) {
       setBusy(true);
       const res = await provaFoglioIngressoMpAction(
@@ -835,7 +902,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         </p>
       ) : null}
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="fornitore"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("fornitore")}`}
+      >
         <h3 className="text-sm font-semibold">1. Fornitore</h3>
         <FornitoreIngressoScrematura
           locked={identitaLocked}
@@ -854,12 +924,16 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         />
       </section>
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="materia"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("materia")}`}
+      >
         <h3 className="text-sm font-semibold">2. Tipo materiale</h3>
         <SelectMenu
           disabled={identitaLocked}
           loading={!catalogReady}
           placeholder="Seleziona materia prima"
+          className={campoRosso("materia") ? "border-red-600 ring-2 ring-red-600" : ""}
           value={materiaPrimaId}
           onChange={(e) => {
             const id = e.target.value;
@@ -891,7 +965,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         </label>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="quantita"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("quantita")}`}
+      >
         <h3 className="text-sm font-semibold">3. Quantità</h3>
         <div className="flex flex-wrap items-end gap-3">
           <label className="text-sm">
@@ -901,7 +978,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
               value={quantita}
               onChange={(e) => setQuantita(e.target.value)}
               inputMode="decimal"
-              className="w-40 rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+              className={classeCampo(
+                "quantita",
+                "w-40 rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+              )}
             />
           </label>
           <fieldset className="flex gap-4 text-sm">
@@ -968,7 +1048,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         />
       </section>
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="confezionamento"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("confezionamento")}`}
+      >
         <h3 className="text-sm font-semibold">5–7. Confezionamento</h3>
         {righe.map((r, i) => {
           const cat = catalogo.find((c) => c.id === r.confezionamentoId);
@@ -1094,7 +1177,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           carico.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
+          <div
+            data-campo-firma="foto_sinistro"
+            className={`space-y-2 ${classeBlocco("foto_sinistro")}`}
+          >
             <p className="text-sm font-medium">Lato sinistro del carico</p>
             <IngressoMpFotoPicker
               kind="carico_sinistro"
@@ -1120,7 +1206,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
               }}
             />
           </div>
-          <div className="space-y-2">
+          <div
+            data-campo-firma="foto_destro"
+            className={`space-y-2 ${classeBlocco("foto_destro")}`}
+          >
             <p className="text-sm font-medium">Lato destro del carico</p>
             <IngressoMpFotoPicker
               kind="carico_destro"
@@ -1149,12 +1238,16 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="mezzo"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("mezzo")}`}
+      >
         <h3 className="text-sm font-semibold">9. Mezzo</h3>
         <SelectMenu
           disabled={locked}
           loading={!catalogReady}
           placeholder="Seleziona mezzo"
+          className={campoRosso("mezzo") ? "border-red-600 ring-2 ring-red-600" : ""}
           value={mezzoId}
           onChange={(e) => setMezzoId(e.target.value)}
         >
@@ -1270,7 +1363,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           : null}
       </section>
 
-      <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+      <section
+        data-campo-firma="autista"
+        className={`space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${classeBlocco("autista")}`}
+      >
         <h3 className="text-sm font-semibold">10. Autista</h3>
         <AutistaIngressoScrematura
           locked={locked}
@@ -1299,12 +1395,16 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
           />
         </label>
-        <label className="text-sm">
+        <label
+          data-campo-firma="operatore"
+          className={`text-sm ${classeBlocco("operatore")}`}
+        >
           <span className="mb-1 block font-semibold">12. Operatore muletto</span>
           <SelectMenu
             disabled={locked}
             loading={!catalogReady}
             placeholder="Seleziona operatore"
+            className={campoRosso("operatore") ? "border-red-600 ring-2 ring-red-600" : ""}
             value={operatoreId}
             onChange={(e) => setOperatoreId(e.target.value)}
           >
@@ -1317,23 +1417,35 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         </label>
         {item?.origine !== "inventario_magazzino" ? (
           <>
-            <label className="text-sm">
+            <label
+              data-campo-firma="temperatura"
+              className={`text-sm ${classeBlocco("temperatura")}`}
+            >
               <span className="mb-1 block font-semibold">Temp. area ventilata (°C)</span>
               <input
                 disabled={locked}
                 inputMode="decimal"
                 value={tempArea}
                 onChange={(e) => setTempArea(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                className={classeCampo(
+                  "temperatura",
+                  "w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                )}
               />
             </label>
-            <label className="text-sm">
+            <label
+              data-campo-firma="valutazione"
+              className={`text-sm ${classeBlocco("valutazione")}`}
+            >
               <span className="mb-1 block font-semibold">Valutazione Fornitura</span>
               <select
                 disabled={locked}
                 value={esitoRicevimento}
                 onChange={(e) => setEsitoRicevimento(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                className={classeCampo(
+                  "valutazione",
+                  "w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                )}
               >
                 <option value="">Seleziona</option>
                 {VALUTAZIONI_FORNITURA.map((v) => (
@@ -1345,7 +1457,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             </label>
           </>
         ) : null}
-        <label className="sm:col-span-2 text-sm">
+        <label
+          data-campo-firma="note"
+          className={`sm:col-span-2 text-sm ${classeBlocco("note")}`}
+        >
           <span className="mb-1 block font-medium">
             Note
             {esitoRicevimento && esitoRicevimento !== "regolare"
@@ -1358,7 +1473,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             onChange={(e) => setNote(e.target.value)}
             rows={2}
             required={Boolean(esitoRicevimento && esitoRicevimento !== "regolare")}
-            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+            className={classeCampo(
+              "note",
+              "w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+            )}
           />
         </label>
       </section>

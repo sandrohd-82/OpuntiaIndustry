@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  foglioFirmaCampiMancanti,
   foglioFirmaErrore,
   foglioSop01Errore,
   nomeFirmaFoglio,
@@ -43,23 +44,35 @@ assert.match(
   }) ?? "",
   /note/
 );
+const firmaCompleta = {
+  origine: "ingresso",
+  lottoCodice: "291226A1B2C",
+  fornitoreId: "forn-1",
+  materiaPrimaId: "mp-1",
+  quantita: 10,
+  confezioniOk: true,
+  caricoLatoDestroPath: "a.jpg",
+  caricoLatoSinistroPath: "b.jpg",
+  mezzoId: "mezzo-1",
+  autistaContattoId: "aut-1",
+  operatoreMulettoId: "op-1",
+  tempAreaVentilataC: 12,
+  esitoRicevimento: "regolare",
+};
 assert.match(
   foglioFirmaErrore({
-    origine: "ingresso",
-    lottoCodice: "291226A1B2C",
-    tempAreaVentilataC: 12,
-    esitoRicevimento: "regolare",
+    ...firmaCompleta,
+    caricoLatoDestroPath: "",
+    caricoLatoSinistroPath: "",
   }) ?? "",
   /foto/i
 );
-assert.equal(
-  foglioFirmaErrore({
-    origine: "ingresso",
-    lottoCodice: "291226A1B2C",
-    caricoLatoDestroPath: "a.jpg",
-    caricoLatoSinistroPath: "b.jpg",
-    tempAreaVentilataC: 12,
-    esitoRicevimento: "regolare",
-  }),
-  null
+assert.equal(foglioFirmaErrore(firmaCompleta), null);
+assert.deepEqual(
+  foglioFirmaCampiMancanti({
+    ...firmaCompleta,
+    mezzoId: "",
+    tempAreaVentilataC: null,
+  }).map((c) => c.campo),
+  ["mezzo", "temperatura"]
 );
