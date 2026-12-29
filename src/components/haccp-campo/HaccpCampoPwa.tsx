@@ -76,7 +76,7 @@ export function HaccpCampoPwa() {
             </button>
           ) : null}
           <a
-            href="/haccp/installa"
+            href="/app/scarica-app"
             className="rounded-xl bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700"
           >
             Istruzioni

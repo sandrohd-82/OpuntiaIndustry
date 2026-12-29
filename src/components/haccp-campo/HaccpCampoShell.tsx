@@ -108,7 +108,7 @@ function ShellInner({
         { href: "/haccp/chat/argomenti/elenco", label: "Argomenti", match: (p: string) => p.startsWith("/haccp/chat/argoment") },
         { href: "/haccp/chat/dirette/elenco", label: "Dirette", match: (p: string) => p.startsWith("/haccp/chat/dirette") || p.startsWith("/haccp/chat/thread") },
         { href: "/haccp/chat", label: "Chat", match: (p: string) => p === "/haccp/chat" },
-        { href: "/haccp-installa", label: "Installa", match: (p: string) => p.startsWith("/haccp-installa") || p.startsWith("/haccp/installa") },
+        { href: "/app/scarica-app", label: "Scarica l'app", match: (p: string) => p.startsWith("/app/scarica-app") },
       ] as const);
 
   return (

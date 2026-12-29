@@ -166,7 +166,7 @@ export function HaccpAltroBoard({
       <Link href="/haccp/sop" className="block rounded-2xl bg-white p-4 font-bold shadow-sm">
         Manuale e SOP
       </Link>
-      <Link href="/haccp/installa" className="block rounded-2xl bg-white p-4 font-bold shadow-sm">
+      <Link href="/app/scarica-app" className="block rounded-2xl bg-white p-4 font-bold shadow-sm">
         Installa su telefono
       </Link>
       <Link href="/haccp/lotti" className="block rounded-2xl bg-white p-4 font-bold shadow-sm">
@@ -238,7 +238,7 @@ export function HaccpInstallaBoard({
           a schermo intero, con lo stesso layout da app.
         </p>
         <a
-          href="/haccp/installa/profilo"
+          href="/app/scarica-app/profilo-apple"
           className="mt-3 inline-flex w-full items-center justify-center rounded-xl bg-[#1b4332] px-4 py-3 text-sm font-bold text-white"
         >
           Scarica file installabile Apple

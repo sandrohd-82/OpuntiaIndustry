@@ -70,6 +70,12 @@ public class MainActivity extends AppCompatActivity {
             if (href != null && href.startsWith("https://www.opuntiaindustry.com/")) {
                 return href;
             }
+            if (intent.getData() != null) {
+                String data = intent.getData().toString();
+                if (data.startsWith("https://www.opuntiaindustry.com/")) {
+                    return data;
+                }
+            }
         }
         return START_URL;
     }

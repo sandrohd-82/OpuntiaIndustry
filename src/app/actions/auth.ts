@@ -344,6 +344,16 @@ export async function signOut(): Promise<void> {
         .from("auth_sessions_2fa")
         .delete()
         .eq("session_token_hash", hashSessionToken(token));
+      await service
+        .from("app_install_handoff")
+        .update({
+          deleted_at: new Date().toISOString(),
+          deleted_by: user.id,
+          updated_at: new Date().toISOString(),
+          updated_by: user.id,
+        })
+        .eq("user_id", user.id)
+        .is("deleted_at", null);
     }
   }
 

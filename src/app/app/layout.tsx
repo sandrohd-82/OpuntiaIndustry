@@ -61,7 +61,12 @@ import type { UserArea } from "@/types/database";
 
 function isSharedInboxPath(pathname: string): boolean {
   const current = normalizeAppPath(pathname);
-  return current === "/app/notifiche" || current.startsWith("/app/notifiche/");
+  return (
+    current === "/app/notifiche" ||
+    current.startsWith("/app/notifiche/") ||
+    current === "/app/scarica-app" ||
+    current.startsWith("/app/scarica-app/")
+  );
 }
 
 function isAlreadyOnOrUnder(

@@ -3,6 +3,7 @@ import { updateSession } from "@/lib/supabase/middleware";
 import { TWO_FA_SESSION_COOKIE } from "@/lib/auth/constants";
 import { isHaccpCampoPath, safePostLoginRedirect } from "@/lib/auth/redirect-sicuro";
 import { mappaHaccpVersoGestionale } from "@/lib/app-mobile/mappa-haccp-gestionale";
+import { isInstallazionePubblicaPath } from "@/lib/app-mobile/installazione";
 import {
   cercaLinkOspite,
   COOKIE_OSPITE_COMMERCIALISTA,
@@ -61,10 +62,7 @@ async function instrada(request: NextRequest) {
   const isVerifyPage = pathname === VERIFY_PATH;
   const isAppArea = pathname.startsWith("/app");
   const isHaccpArea = isHaccpCampoPath(pathname);
-  const isProfiloApple = pathname === "/haccp/installa/profilo";
-  if (isProfiloApple) {
-    return supabaseResponse;
-  }
+  const isInstallPubblico = isInstallazionePubblicaPath(pathname);
 
   const destinazioneGestionale = mappaHaccpVersoGestionale(pathname);
   if (destinazioneGestionale) {
@@ -143,10 +141,13 @@ async function instrada(request: NextRequest) {
       return negaLinkOspite(request, supabaseResponse);
     }
 
-    if (isAppArea || isHaccpArea || isVerifyPage) {
+    if (isAppArea || isHaccpArea || isVerifyPage || isInstallPubblico) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
-      url.searchParams.set("redirect", pathname);
+      url.searchParams.set(
+        "redirect",
+        isInstallPubblico ? "/app/scarica-app" : pathname
+      );
       if (statoOperativo !== "operativo") {
         url.searchParams.set("motivo", statoOperativo);
       }
@@ -175,10 +176,20 @@ async function instrada(request: NextRequest) {
     return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }
 
-  if (user && (isAppArea || isHaccpArea) && !has2faCookie) {
+  if (user && (isAppArea || isHaccpArea || isInstallPubblico) && !has2faCookie) {
     const url = request.nextUrl.clone();
     url.pathname = VERIFY_PATH;
-    url.searchParams.set("redirect", pathname);
+    url.searchParams.set(
+      "redirect",
+      isInstallPubblico ? "/app/scarica-app" : pathname
+    );
+    return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
+  }
+
+  if (user && isInstallPubblico && has2faCookie) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/app/scarica-app";
+    url.search = "";
     return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }
 

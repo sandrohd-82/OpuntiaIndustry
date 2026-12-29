@@ -11,6 +11,7 @@ import {
   FaCalculator,
   FaClipboardList,
   FaComments,
+  FaDownload,
   FaEnvelope,
   FaFlask,
   FaFolder,
@@ -1567,6 +1568,22 @@ export function AppSidebar({
           })}
         </ul>
       </nav>
+      <div className={`border-t border-slate-700 ${collapsed ? "p-1.5" : "p-3"}`}>
+        <Link
+          href="/app/scarica-app"
+          prefetch
+          title="Scarica l'app"
+          aria-label="Scarica l'app"
+          className={`flex items-center gap-2 ${itemClass(
+            pathname === "/app/scarica-app" || pathname.startsWith("/app/scarica-app/"),
+            false,
+            collapsed
+          )}`}
+        >
+          <FaDownload className="h-4 w-4 shrink-0" />
+          {collapsed ? null : <span className="truncate">Scarica l&apos;app</span>}
+        </Link>
+      </div>
     </aside>
   );
 }
