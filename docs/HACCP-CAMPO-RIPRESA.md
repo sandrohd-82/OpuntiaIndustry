@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `f3af7c824a78`  
+Ultimo commit di questo lavoro: `5eec33fb1d0c`  
 Produzione gestionale: https://www.opuntiaindustry.com/app  
 I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
@@ -30,6 +30,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - Da smartphone il menu è quello del gestionale, adattato allo schermo. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
 - Foglio Ingresso MP: `/app/produzione/foglio-ingresso-mp`. Chat: `/app/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
 - APK e icona iPhone aprono il gestionale.
+- Scarica l'app sta nel menu del gestionale, dopo il login. I vecchi link pubblici di installazione non scaricano piu. Se il login e gia fatto, l'app riprende quella sessione.
 - Firebase progetto `opuntiaindustry`: app Android `com.opuntiaindustry.haccpcampo`, Cloud Messaging V1 abilitato. `google-services.json` resta locale (gitignored) e serve a ricompilare l’APK. Per inviare le notifiche Android ad app chiusa, Vercel deve avere `FIREBASE_SERVICE_ACCOUNT_JSON`. iPhone: icona Home + permesso notifiche (Web Push).
 
 ## Già completato
@@ -52,6 +53,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Ricevimento unificato sul Foglio Ingresso MP | A | SOP-01 (temperatura, FIFO, esito) sta sul Foglio Ingresso MP. Il registro HACCP Ricevimento esce dai menu di lavoro; lo storico RIC resta. App e desktop mostrano foglio + registri HACCP restanti | `121c968e8c6e` |
 | Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | `02bdab541042` |
 | Telefono e desktop sullo stesso gestionale | A | Login unico con codice email. Da telefono si usa `/app`. I vecchi `/haccp` di foglio, Chat e registri tornano sul gestionale. APK 1.1.2 e icona iPhone aprono `/app/dashboard` | `f3af7c824a78` |
+| Scarica l'app dopo il login | A | Voce nel menu. Scarico interno. L'app riprende la sessione gia aperta. APK 1.1.3 | `5eec33fb1d0c` |
 
 ### Regole già in vigore
 
@@ -100,6 +102,9 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261229120000_chat_fcm_tokens_iso.sql`
 - `supabase/migrations/20261229130000_foglio_ingresso_sop01.sql`
 - `supabase/migrations/20261229160000_foglio_ingresso_firma_valutazione.sql`
+- `supabase/migrations/20261229180000_app_install_handoff.sql`
+- `src/app/app/scarica-app/`
+- `src/app/entra-app/route.ts`
 - `src/app/app/chat/`
 - `src/app/app/produzione/foglio-ingresso-mp`
 - `src/middleware.ts`
