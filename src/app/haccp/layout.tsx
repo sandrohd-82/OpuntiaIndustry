@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { HaccpCampoShell } from "@/components/haccp-campo/HaccpCampoShell";
 import { nomeOperatore, requireHaccpCampoAccess } from "@/lib/haccp-campo/accesso";
+import { utenteHaChatApp, utenteHaHaccpApp } from "@/lib/app-mobile/accesso-chat";
 
 export const metadata: Metadata = {
   title: "Opuntia Industry",
@@ -38,6 +39,13 @@ export default async function HaccpCampoLayout({
 }) {
   const { auth } = await requireHaccpCampoAccess();
   return (
-    <HaccpCampoShell operatore={nomeOperatore(auth)}>{children}</HaccpCampoShell>
+    <HaccpCampoShell
+      operatore={nomeOperatore(auth)}
+      userId={auth.userId}
+      canHaccp={utenteHaHaccpApp(auth)}
+      canChat={utenteHaChatApp(auth)}
+    >
+      {children}
+    </HaccpCampoShell>
   );
 }

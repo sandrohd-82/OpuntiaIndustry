@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
+import { notifyChatMessagePush } from "@/lib/chat/notify-push";
 import { createServiceClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
 /**
- * Webhook interno (DB trigger / cron) → stessa logica push.
+ * Webhook interno (DB trigger / cron) → push Chat.
  * Auth: CHAT_PUSH_WEBHOOK_SECRET o CRON_SECRET.
  */
 export async function POST(req: Request) {
@@ -17,27 +18,28 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => null)) as {
     messageId?: string;
+    kind?: "diretta" | "argomento";
   } | null;
   if (!body?.messageId) {
     return NextResponse.json({ error: "messageId obbligatorio" }, { status: 400 });
   }
 
-  // Delega allo stesso path interno: riusa service client + notify logic
+  const kind = body.kind === "argomento" ? "argomento" : "diretta";
   const admin = createServiceClient();
+  const table = kind === "argomento" ? "chat_topic_messages" : "messages";
   const { data: msg } = await admin
-    .from("messages")
-    .select("id, sender_id, conversation_id, content")
+    .from(table)
+    .select("id, sender_id")
     .eq("id", body.messageId)
     .maybeSingle();
   if (!msg) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
-  // Richiama notify con impersonation non possibile: qui solo log readiness
-  // Il client mittente chiama /api/chat/notify con sessione utente.
-  return NextResponse.json({
-    ok: true,
-    messageId: msg.id,
-    note: "Usare POST /api/chat/notify autenticato dal mittente per FCM.",
+  const result = await notifyChatMessagePush({
+    actorId: String(msg.sender_id),
+    messageId: String(msg.id),
+    kind,
   });
+  return NextResponse.json({ ok: true, pushed: result.pushed, reason: result.reason });
 }

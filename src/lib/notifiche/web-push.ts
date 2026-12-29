@@ -10,6 +10,7 @@ export type PushPayload = {
   title: string;
   body: string;
   href: string;
+  hrefMobile?: string;
   entityId?: string;
   tag?: string;
 };
@@ -37,23 +38,27 @@ export async function sendWebPushToUsers(
   const service = createServiceClient();
   const { data: rows } = await service
     .from("app_push_subscriptions")
-    .select("id, endpoint, p256dh, auth")
+    .select("id, endpoint, p256dh, auth, user_agent")
     .in("user_id", userIds)
     .is("deleted_at", null);
   if (!rows?.length) return 0;
 
-  const body = JSON.stringify({
-    tipo: payload.tipo,
-    title: payload.title,
-    body: payload.body,
-    href: payload.href,
-    entityId: payload.entityId ?? "",
-    tag: payload.tag ?? `oi-${payload.tipo}-${payload.entityId ?? "x"}`,
-  });
-
   let sent = 0;
   const now = new Date().toISOString();
   for (const row of rows) {
+    const href =
+      payload.hrefMobile &&
+      /iPhone|iPod|Android.+Mobile/i.test(String(row.user_agent ?? ""))
+        ? payload.hrefMobile
+        : payload.href;
+    const body = JSON.stringify({
+      tipo: payload.tipo,
+      title: payload.title,
+      body: payload.body,
+      href,
+      entityId: payload.entityId ?? "",
+      tag: payload.tag ?? `oi-${payload.tipo}-${payload.entityId ?? "x"}`,
+    });
     try {
       await webpush.sendNotification(
         {

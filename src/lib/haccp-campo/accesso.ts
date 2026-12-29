@@ -1,20 +1,22 @@
 import { redirect } from "next/navigation";
-import { getAuthContext, userCanAccessArea } from "@/lib/auth/session";
-import { isAdminLikeProfile, isUnrestrictedSuperadmin } from "@/lib/auth/roles";
+import { getAuthContext } from "@/lib/auth/session";
+import { utenteHaChatApp, utenteHaHaccpApp } from "@/lib/app-mobile/accesso-chat";
+
+export async function requireHaccpCampoOperativo() {
+  const access = await requireHaccpCampoAccess();
+  if (!utenteHaHaccpApp(access.auth)) {
+    redirect("/haccp/chat");
+  }
+  return access;
+}
 
 export async function requireHaccpCampoAccess() {
   const auth = await getAuthContext();
   if (!auth) redirect("/login?redirect=/haccp");
 
-  if (isUnrestrictedSuperadmin(auth) || isAdminLikeProfile(auth.profile)) {
-    return { auth };
+  if (!utenteHaHaccpApp(auth) && !utenteHaChatApp(auth)) {
+    redirect("/accesso-app");
   }
-
-  const ok =
-    userCanAccessArea(auth.areas, "produzione") ||
-    userCanAccessArea(auth.areas, "magazzino") ||
-    userCanAccessArea(auth.areas, "amministrazione");
-  if (!ok) redirect("/accesso-app");
   return { auth };
 }
 

@@ -13,6 +13,8 @@ import {
   type AppMobileVoce,
 } from "@/lib/app-mobile/aree-pronte";
 import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
+import { AppMobileChatMenu } from "@/components/app-mobile/AppMobileChatMenu";
+import { AppMobileChatPush } from "@/components/app-mobile/AppMobileChatPush";
 
 const NAV = [
   { href: "/haccp", label: "Oggi", match: (p: string) => p === "/haccp" },
@@ -76,19 +78,37 @@ function MenuVoci({
 function ShellInner({
   children,
   operatore,
+  userId,
+  canHaccp,
+  canChat,
 }: {
   children: ReactNode;
   operatore: string;
+  userId: string;
+  canHaccp: boolean;
+  canChat: boolean;
 }) {
   const pathname = usePathname();
   const { live } = useHaccpCampo();
   const [menuAperto, setMenuAperto] = useState(false);
+  const chatAperta =
+    pathname.startsWith("/haccp/chat/thread/") ||
+    pathname.startsWith("/haccp/chat/argomento/");
   const titolo = useMemo(() => {
     if (pathname.startsWith("/haccp/r/")) return "Registro";
     if (pathname.startsWith("/haccp/storico")) return "Storico";
     if (pathname.startsWith("/haccp/altro") || pathname.startsWith("/haccp/sop")) return "Altro";
+    if (pathname.startsWith("/haccp/chat")) return "Chat";
     return "Opuntia Industry";
   }, [pathname]);
+  const nav = canHaccp
+    ? NAV
+    : ([
+        { href: "/haccp/chat/argomenti/elenco", label: "Argomenti", match: (p: string) => p.startsWith("/haccp/chat/argoment") },
+        { href: "/haccp/chat/dirette/elenco", label: "Dirette", match: (p: string) => p.startsWith("/haccp/chat/dirette") || p.startsWith("/haccp/chat/thread") },
+        { href: "/haccp/chat", label: "Chat", match: (p: string) => p === "/haccp/chat" },
+        { href: "/haccp-installa", label: "Installa", match: (p: string) => p.startsWith("/haccp-installa") || p.startsWith("/haccp/installa") },
+      ] as const);
 
   return (
     <div className="haccp-campo min-h-[100dvh] bg-[#f4f7f5] text-slate-900">
@@ -157,42 +177,63 @@ function ShellInner({
               <p className="text-xs text-emerald-100/80">Aree pronte per smartphone</p>
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-3">
-              <MenuVoci
-                voci={APP_MOBILE_AREE_PRONTE}
-                livello={0}
-                pathname={pathname}
-                onNavigate={() => setMenuAperto(false)}
-              />
-              <p className="mt-4 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-                App
-              </p>
-              <ul className="mt-1 space-y-1">
-                {APP_MOBILE_SCORCIATOIE.map((voce) => (
-                  <li key={voce.slug}>
-                    <Link
-                      href={voce.href}
-                      onClick={() => setMenuAperto(false)}
-                      className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700"
-                    >
-                      {voce.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              {canHaccp ? (
+                <MenuVoci
+                  voci={APP_MOBILE_AREE_PRONTE}
+                  livello={0}
+                  pathname={pathname}
+                  onNavigate={() => setMenuAperto(false)}
+                />
+              ) : null}
+              {canChat ? (
+                <div className={canHaccp ? "mt-3" : ""}>
+                  <AppMobileChatMenu
+                    userId={userId}
+                    onNavigate={() => setMenuAperto(false)}
+                  />
+                </div>
+              ) : null}
+              {canHaccp ? (
+                <>
+                  <p className="mt-4 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                    App
+                  </p>
+                  <ul className="mt-1 space-y-1">
+                    {APP_MOBILE_SCORCIATOIE.map((voce) => (
+                      <li key={voce.slug}>
+                        <Link
+                          href={voce.href}
+                          onClick={() => setMenuAperto(false)}
+                          className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700"
+                        >
+                          {voce.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
             </div>
           </aside>
         </div>
       ) : null}
 
       <HaccpCampoPwa />
+      {canChat ? <AppMobileChatPush /> : null}
 
-      <main className="mx-auto max-w-lg px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4">
+      <main
+        className={`mx-auto max-w-lg ${
+          chatAperta
+            ? "px-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-2"
+            : "px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4"
+        }`}
+      >
         {children}
       </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-emerald-900/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto grid max-w-lg grid-cols-4">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = item.match(pathname);
             return (
               <Link
@@ -215,13 +256,26 @@ function ShellInner({
 export function HaccpCampoShell({
   children,
   operatore,
+  userId,
+  canHaccp,
+  canChat,
 }: {
   children: ReactNode;
   operatore: string;
+  userId: string;
+  canHaccp: boolean;
+  canChat: boolean;
 }) {
   return (
     <HaccpCampoProvider>
-      <ShellInner operatore={operatore}>{children}</ShellInner>
+      <ShellInner
+        operatore={operatore}
+        userId={userId}
+        canHaccp={canHaccp}
+        canChat={canChat}
+      >
+        {children}
+      </ShellInner>
     </HaccpCampoProvider>
   );
 }

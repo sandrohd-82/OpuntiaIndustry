@@ -10,8 +10,8 @@ export default function AccessoAppNegatoPage() {
         </p>
         <h1 className="mt-1 text-xl font-extrabold">Accesso non abilitato</h1>
         <p className="mt-2 text-sm text-slate-600">
-          Questo profilo non può aprire l&apos;app ufficiale. Serve l&apos;area Produzione,
-          Magazzino o Amministrazione.
+          Questo profilo non può aprire l&apos;app ufficiale. Serve l&apos;area
+          Produzione, Magazzino, Amministrazione oppure Chat.
         </p>
         <form action={signOut} className="mt-4">
           <button

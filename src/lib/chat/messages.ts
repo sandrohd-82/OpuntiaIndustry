@@ -36,12 +36,15 @@ export async function ensureConversationWithPeer(
   return String(data);
 }
 
-export async function requestChatPushNotify(messageId: string): Promise<void> {
+export async function requestChatPushNotify(
+  messageId: string,
+  kind: "diretta" | "argomento" = "diretta"
+): Promise<void> {
   try {
     await fetch("/api/chat/notify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messageId }),
+      body: JSON.stringify({ messageId, kind }),
     });
   } catch {
     // push opzionale
@@ -130,14 +133,14 @@ export async function insertChatMessageAndNotify(
       const msg = mapMessage(
         legacy.data as Parameters<typeof mapMessage>[0]
       );
-      void requestChatPushNotify(msg.id);
+      void requestChatPushNotify(msg.id, "diretta");
       return msg;
     }
     throw new Error(error.message);
   }
 
   const msg = mapMessage(data as Parameters<typeof mapMessage>[0]);
-  void requestChatPushNotify(msg.id);
+  void requestChatPushNotify(msg.id, "diretta");
   return msg;
 }
 

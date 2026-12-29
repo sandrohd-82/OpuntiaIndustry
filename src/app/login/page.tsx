@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { APP_MOBILE_HOME, isSmartphoneUserAgent } from "@/lib/app-mobile/dispositivo";
 import { isHaccpCampoPath } from "@/lib/auth/redirect-sicuro";
+import { mappaChatDesktopSuApp } from "@/lib/chat/percorsi";
 import {
   isOperatorSelfLoginAllowed,
   parseProfileStatoOperativo,
@@ -18,11 +19,13 @@ export default async function LoginPage({ searchParams }: Props) {
   const linkScaduto = params.motivo === "link";
   const headerList = await headers();
   const smartphone = isSmartphoneUserAgent(headerList.get("user-agent"));
+  const redirectRichiesto = params.redirect ?? "";
+  const redirectChat = mappaChatDesktopSuApp(redirectRichiesto);
   const redirectTo = smartphone
-    ? isHaccpCampoPath(params.redirect ?? "")
-      ? (params.redirect ?? APP_MOBILE_HOME)
-      : APP_MOBILE_HOME
-    : (params.redirect ?? "");
+    ? isHaccpCampoPath(redirectRichiesto)
+      ? redirectRichiesto || APP_MOBILE_HOME
+      : (redirectChat ?? APP_MOBILE_HOME)
+    : redirectRichiesto;
   const campo = smartphone || isHaccpCampoPath(redirectTo);
   const motivo = params.motivo
     ? parseProfileStatoOperativo(params.motivo)

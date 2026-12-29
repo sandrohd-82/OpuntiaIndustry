@@ -8,6 +8,7 @@ import { listChatContacts, listPeerCandidates } from "@/lib/chat/queries";
 import type { ChatContact, ChatStatus } from "@/lib/chat/types";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { useChatPercorsi } from "@/components/chat/ChatBasePath";
 
 function statusColor(s: ChatStatus) {
   if (s === "available") return "text-emerald-500";
@@ -22,6 +23,7 @@ type Props = {
 
 export function ChatRubricaBoard({ userId, mode }: Props) {
   const router = useRouter();
+  const paths = useChatPercorsi();
   const [contacts, setContacts] = useState<ChatContact[]>([]);
   const [peers, setPeers] = useState<
     { id: string; name: string; email: string; chatStatus: ChatStatus }[]
@@ -50,7 +52,7 @@ export function ChatRubricaBoard({ userId, mode }: Props) {
     const supabase = createClient();
     try {
       const id = await ensureConversationWithPeer(supabase, peerId);
-      router.push(`/app/chat/thread/${id}`);
+      router.push(paths.thread(id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Impossibile aprire chat");
       setPending(false);
@@ -75,7 +77,7 @@ export function ChatRubricaBoard({ userId, mode }: Props) {
             ? "Contatti con cui hai già interagito."
             : "Scegli un utente attivo per avviare una conversazione."}
         </p>
-        <Link href="/app/chat/dirette/elenco" className="text-sm text-[var(--primary)]">
+        <Link href={paths.diretteElenco} className="text-sm text-[var(--primary)]">
           ← Elenco chat
         </Link>
       </div>

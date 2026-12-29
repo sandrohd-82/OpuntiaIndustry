@@ -8,6 +8,7 @@ import {
   type TopicMessage,
 } from "@/lib/chat/topics";
 import type { ChatMessageKind } from "@/lib/chat/types";
+import { requestChatPushNotify } from "@/lib/chat/messages";
 
 export async function listActiveTopics(
   supabase: SupabaseClient
@@ -214,12 +215,16 @@ export async function insertTopicMessage(
       )
       .single();
     if (legacy.error) throw new Error(legacy.error.message);
-    return mapTopicMessage(
+    const legacyMsg = mapTopicMessage(
       legacy.data as Parameters<typeof mapTopicMessage>[0]
     );
+    void requestChatPushNotify(legacyMsg.id, "argomento");
+    return legacyMsg;
   }
   if (error) throw new Error(error.message);
-  return mapTopicMessage(data as Parameters<typeof mapTopicMessage>[0]);
+  const msg = mapTopicMessage(data as Parameters<typeof mapTopicMessage>[0]);
+  void requestChatPushNotify(msg.id, "argomento");
+  return msg;
 }
 
 export async function markTopicMessagesRead(

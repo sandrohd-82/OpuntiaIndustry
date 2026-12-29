@@ -7,6 +7,7 @@ import { listPeerCandidates } from "@/lib/chat/queries";
 import type { ChatStatus } from "@/lib/chat/types";
 import { dispatchChatTopicCreated } from "@/lib/chat/topics";
 import { createClient } from "@/lib/supabase/client";
+import { useChatPercorsi } from "@/components/chat/ChatBasePath";
 
 type Props = { userId: string };
 
@@ -14,6 +15,7 @@ type Step = "titolo" | "membri";
 
 export function ChatNuovoArgomentoBoard({ userId }: Props) {
   const router = useRouter();
+  const paths = useChatPercorsi();
   const [step, setStep] = useState<Step>("titolo");
   const [titolo, setTitolo] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -70,7 +72,7 @@ export function ChatNuovoArgomentoBoard({ userId }: Props) {
           titolo: titoloCreato,
           isNew: false,
         });
-        router.push(`/app/chat/argomento/${id}`);
+        router.push(paths.argomento(id));
       } catch (e) {
         setError(e instanceof Error ? e.message : "Creazione fallita");
       }

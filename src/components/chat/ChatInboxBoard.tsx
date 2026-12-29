@@ -13,6 +13,7 @@ import { listConversationsForUser, updateMyChatStatus } from "@/lib/chat/queries
 import type { ChatStatus, ConversationListItem } from "@/lib/chat/types";
 import { createClient } from "@/lib/supabase/client";
 import { PageLoading } from "@/components/ui/BusyIndicator";
+import { useChatPercorsi } from "@/components/chat/ChatBasePath";
 
 function statusColor(s: ChatStatus) {
   if (s === "available") return "text-emerald-500";
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export function ChatInboxBoard({ userId }: Props) {
+  const paths = useChatPercorsi();
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export function ChatInboxBoard({ userId }: Props) {
             </select>
           </label>
           <Link
-            href="/app/chat/dirette/nuova"
+            href={paths.diretteNuova}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-medium text-white"
           >
             <FaComments size={12} /> Nuova chat
@@ -133,7 +135,7 @@ export function ChatInboxBoard({ userId }: Props) {
             {items.map((c) => (
               <li key={c.id}>
                 <Link
-                  href={`/app/chat/thread/${c.id}`}
+                  href={paths.thread(c.id)}
                   className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50"
                 >
                   <FaCircle

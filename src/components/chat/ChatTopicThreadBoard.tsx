@@ -47,6 +47,7 @@ import {
   scrollChatListInitial,
 } from "@/lib/chat/scroll-initial";
 import { createClient } from "@/lib/supabase/client";
+import { useChatPercorsi } from "@/components/chat/ChatBasePath";
 
 type Props = {
   userId: string;
@@ -59,6 +60,7 @@ export function ChatTopicThreadBoard({
   topicId,
   isAdmin = false,
 }: Props) {
+  const paths = useChatPercorsi();
   const [titolo, setTitolo] = useState("");
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
@@ -291,7 +293,7 @@ export function ChatTopicThreadBoard({
       <div className="space-y-2 border-b border-[var(--border)] px-3 py-2">
         <div className="flex items-center gap-2">
           <Link
-            href="/app/chat/argomenti/elenco"
+            href={paths.argomentiElenco}
             className="inline-flex shrink-0 items-center gap-1 text-sm text-[var(--primary)]"
           >
             <FaArrowLeft size={12} /> Argomenti
@@ -599,7 +601,7 @@ export function ChatTopicThreadBoard({
         onError={setError}
         onMemberRemoved={(removedUserId) => {
           if (removedUserId === userId) {
-            router.push("/app/chat/argomenti/elenco");
+            router.push(paths.argomentiElenco);
           }
         }}
       />

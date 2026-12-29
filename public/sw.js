@@ -1,4 +1,4 @@
-/* Industry Gestionale — Web Push (Windows / macOS / PWA) */
+/* Opuntia Industry — Web Push / Firebase (PC + PWA smartphone) */
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
@@ -12,16 +12,28 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fetch(event.request));
 });
 
-self.addEventListener("push", (event) => {
-  let data = {};
+function payloadFromPush(event) {
+  let raw = {};
   try {
-    data = event.data ? event.data.json() : {};
+    raw = event.data ? event.data.json() : {};
   } catch {
-    data = { body: event.data ? event.data.text() : "" };
+    raw = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "Industry Gestionale";
-  const href = data.href || "/app/dashboard";
-  const tipo = data.tipo || "sistema";
+  const data = raw.data && typeof raw.data === "object" ? raw.data : raw;
+  const notification =
+    raw.notification && typeof raw.notification === "object" ? raw.notification : {};
+  return {
+    title: data.title || notification.title || raw.title || "Opuntia Industry",
+    body: data.body || notification.body || raw.body || "",
+    href: data.href || raw.href || data.link || "/haccp",
+    tipo: data.tipo || raw.tipo || "sistema",
+    entityId: data.entityId || raw.entityId || "",
+    tag: data.tag || raw.tag || "",
+  };
+}
+
+self.addEventListener("push", (event) => {
+  const data = payloadFromPush(event);
   event.waitUntil(
     (async () => {
       const list = await self.clients.matchAll({
@@ -31,19 +43,20 @@ self.addEventListener("push", (event) => {
       for (const client of list) {
         client.postMessage({
           type: "oi-notifica-push",
-          title,
-          body: data.body || "",
-          href,
-          tipo,
-          entityId: data.entityId || "",
+          title: data.title,
+          body: data.body,
+          href: data.href,
+          tipo: data.tipo,
+          entityId: data.entityId,
         });
       }
-      await self.registration.showNotification(title, {
-        body: data.body || "",
-        data: { href, tipo },
-        tag: data.tag || `oi-${tipo}`,
+      await self.registration.showNotification(data.title, {
+        body: data.body,
+        data: { href: data.href, tipo: data.tipo },
+        tag: data.tag || `oi-${data.tipo}`,
         renotify: true,
-        icon: "/Favicon.jpg",
+        icon: "/haccp-campo/icon-192.png",
+        badge: "/haccp-campo/icon-192.png",
       });
     })()
   );
@@ -51,7 +64,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const href = event.notification.data?.href || "/app/dashboard";
+  const href = event.notification.data?.href || "/haccp";
   event.waitUntil(
     (async () => {
       const url = new URL(href, self.location.origin).href;
@@ -62,6 +75,9 @@ self.addEventListener("notificationclick", (event) => {
       for (const client of list) {
         if (client.url.startsWith(self.location.origin) && "focus" in client) {
           await client.focus();
+          if ("navigate" in client) {
+            await client.navigate(url);
+          }
           client.postMessage({ type: "oi-notifica-open", href });
           return;
         }

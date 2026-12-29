@@ -27,6 +27,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
 - Da smartphone l’app ufficiale è `/haccp`, con menu delle sole aree pronte in `src/lib/app-mobile/aree-pronte.ts`.
+- Chat nell’app: `/haccp/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`. Per notifiche Android ad app chiusa servono le chiavi Firebase su Vercel e `google-services.json` nell’APK.
 
 ## Già completato
 
@@ -43,6 +44,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Sanificazioni, locali, attrezzature, PNC | A | Catalogo ponte da elenco; termoigro solo locali di stoccaggio; PNC solo `L-` o lotti ufficiali MP | `eee26953cc42` |
 | Modalità test | A | Resta attiva: salvataggi di prova, azzeramento Super Admin disponibile, chiusura solo a collaudo finito | — |
 | App ufficiale smartphone | A | HACCP Campo diventa Opuntia Industry; da telefono menu hamburger solo Produzione → Controlli e HACCP → registri; desktop `/app` invariato | `d6f71346fc2f` |
+| Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | da registrare dopo il push |
 
 ### Regole già in vigore
 
@@ -87,3 +89,6 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261227150000_haccp_campo_lavorazione_lotti.sql`
 - `supabase/migrations/20261229100000_haccp_campo_spedizioni.sql`
 - `supabase/migrations/20261229110000_haccp_campo_sanificazioni_pnc.sql`
+- `supabase/migrations/20261229120000_chat_fcm_tokens_iso.sql`
+- `src/app/haccp/chat/`
+- `src/components/app-mobile/`
