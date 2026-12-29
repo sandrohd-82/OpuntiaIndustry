@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `5eec33fb1d0c`  
+Ultimo commit di questo lavoro: `4ce101f03f69`  
 Produzione gestionale: https://www.opuntiaindustry.com/app  
 I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
@@ -54,6 +54,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | `02bdab541042` |
 | Telefono e desktop sullo stesso gestionale | A | Login unico con codice email. Da telefono si usa `/app`. I vecchi `/haccp` di foglio, Chat e registri tornano sul gestionale. APK 1.1.2 e icona iPhone aprono `/app/dashboard` | `f3af7c824a78` |
 | Scarica l'app dopo il login | A | Voce nel menu. Scarico interno. L'app riprende la sessione gia aperta. APK 1.1.3 | `5eec33fb1d0c` |
+| Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
 
 ### Regole già in vigore
 
@@ -76,7 +77,7 @@ Scelta del 29/12/2026: **A**. L’area resta in test. Non azzerare e non imposta
 
 ## Collaudo utile
 
-1. Foglio Ingresso MP: genera il lotto, compila temperatura e valutazione, firma il documento.
+1. Foglio Ingresso MP: genera il lotto, compila temperatura e valutazione, firma il documento. Se manca un campo, Firma documento lo cerchia di rosso e porta in alto il primo.
 2. Lavaggio e produzione su quel lotto; in produzione deve comparire l’anteprima `L-`.
 3. Triturazione sul `L-`.
 4. Campionamento, referto e quarantena sullo stesso `L-`.
