@@ -2,8 +2,9 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `eee26953cc42`  
-Produzione: https://www.opuntiaindustry.com/haccp
+Ultimo commit di questo lavoro: `d6f71346fc2f`  
+Produzione app: https://www.opuntiaindustry.com/haccp  
+Gestionale desktop: https://www.opuntiaindustry.com/app
 
 Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `origin/main`.
 
@@ -25,6 +26,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - Ogni area tocca qualità, dati, audit, soft delete, RLS.
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
+- Da smartphone l’app ufficiale è `/haccp`, con menu delle sole aree pronte in `src/lib/app-mobile/aree-pronte.ts`.
 
 ## Già completato
 
@@ -40,6 +42,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | `024f8fde5012` |
 | Sanificazioni, locali, attrezzature, PNC | A | Catalogo ponte da elenco; termoigro solo locali di stoccaggio; PNC solo `L-` o lotti ufficiali MP | `eee26953cc42` |
 | Modalità test | A | Resta attiva: salvataggi di prova, azzeramento Super Admin disponibile, chiusura solo a collaudo finito | — |
+| App ufficiale smartphone | A | HACCP Campo diventa Opuntia Industry; da telefono menu hamburger solo Produzione → Controlli e HACCP → registri; desktop `/app` invariato | `d6f71346fc2f` |
 
 ### Regole già in vigore
 
@@ -73,6 +76,7 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 ## File principali
 
 - `src/lib/haccp-campo/`
+- `src/lib/app-mobile/`
 - `src/app/actions/haccp-campo.ts`
 - `src/components/haccp-campo/`
 - `supabase/migrations/20261224100000_haccp_ponte.sql`
