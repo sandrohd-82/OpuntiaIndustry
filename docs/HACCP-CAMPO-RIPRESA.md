@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `121c968e8c6e`  
+Ultimo commit di questo lavoro: `02bdab541042`  
 Produzione app: https://www.opuntiaindustry.com/haccp  
 Gestionale desktop: https://www.opuntiaindustry.com/app
 
@@ -49,7 +49,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | `71307efba2a1` |
 | APK Chat Firebase | A | APK 1.1.1 con FCM; reinstallare da `/haccp-campo/HaccpCampo.apk` | `08d66a1809f3` |
 | Ricevimento unificato sul Foglio Ingresso MP | A | SOP-01 (temperatura, FIFO, esito) sta sul Foglio Ingresso MP. Il registro HACCP Ricevimento esce dai menu di lavoro; lo storico RIC resta. App e desktop mostrano foglio + registri HACCP restanti | `121c968e8c6e` |
-| Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | da aggiornare dopo il push |
+| Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | `02bdab541042` |
 
 ### Regole già in vigore
 
