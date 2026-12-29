@@ -2,9 +2,9 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `02bdab541042`  
-Produzione app: https://www.opuntiaindustry.com/haccp  
-Gestionale desktop: https://www.opuntiaindustry.com/app
+Ultimo commit di questo lavoro: `f3af7c824a78`  
+Produzione gestionale: https://www.opuntiaindustry.com/app  
+I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
 Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `origin/main`.
 
@@ -13,7 +13,7 @@ Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `o
 1. Apri il progetto `OpuntiaIndustry` sull’altro PC.
 2. Esegui `git pull origin main`.
 3. Apri una chat nuova e scrivi:  
-   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Modalità test ancora attiva, collaudo in corso.`
+   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Modalità test ancora attiva, collaudo in corso. Telefono e desktop usano il gestionale `/app` con login e codice email. Non azzerare i dati di test.`
 4. Non rifare le aree già chiuse. Non applicare di nuovo le migrazioni HACCP già presenti in produzione, salvo verifica.
 
 Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl`, anche se `schema_migrations` remoto non elenca tutte le migrazioni `20261224*` / `20261227*` / `20261229*`. Per applicarne di nuove si è usato `npx supabase db query --remote --yes --file ...`.
@@ -26,9 +26,10 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - Ogni area tocca qualità, dati, audit, soft delete, RLS.
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
-- Da smartphone l’app ufficiale è `/haccp`, con menu delle sole aree pronte in `src/lib/app-mobile/aree-pronte.ts`.
-- Nell’app: Produzione → Foglio Ingresso MP e Produzione → Controlli e HACCP con i registri restanti (SOP-02 e seguenti). Gli stessi registri sono visibili anche da desktop.
-- Chat nell’app: `/haccp/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
+- Telefono e desktop usano lo stesso gestionale `/app`, con lo stesso login e il codice via email.
+- Da smartphone il menu è quello del gestionale, adattato allo schermo. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
+- Foglio Ingresso MP: `/app/produzione/foglio-ingresso-mp`. Chat: `/app/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
+- APK e icona iPhone aprono il gestionale.
 - Firebase progetto `opuntiaindustry`: app Android `com.opuntiaindustry.haccpcampo`, Cloud Messaging V1 abilitato. `google-services.json` resta locale (gitignored) e serve a ricompilare l’APK. Per inviare le notifiche Android ad app chiusa, Vercel deve avere `FIREBASE_SERVICE_ACCOUNT_JSON`. iPhone: icona Home + permesso notifiche (Web Push).
 
 ## Già completato
@@ -50,6 +51,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | APK Chat Firebase | A | APK 1.1.1 con FCM; reinstallare da `/haccp-campo/HaccpCampo.apk` | `08d66a1809f3` |
 | Ricevimento unificato sul Foglio Ingresso MP | A | SOP-01 (temperatura, FIFO, esito) sta sul Foglio Ingresso MP. Il registro HACCP Ricevimento esce dai menu di lavoro; lo storico RIC resta. App e desktop mostrano foglio + registri HACCP restanti | `121c968e8c6e` |
 | Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | `02bdab541042` |
+| Telefono e desktop sullo stesso gestionale | A | Login unico con codice email. Da telefono si usa `/app`. I vecchi `/haccp` di foglio, Chat e registri tornano sul gestionale. APK 1.1.2 e icona iPhone aprono `/app/dashboard` | `f3af7c824a78` |
 
 ### Regole già in vigore
 
@@ -98,7 +100,8 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261229120000_chat_fcm_tokens_iso.sql`
 - `supabase/migrations/20261229130000_foglio_ingresso_sop01.sql`
 - `supabase/migrations/20261229160000_foglio_ingresso_firma_valutazione.sql`
-- `src/app/haccp/chat/`
-- `src/app/haccp/foglio-ingresso-mp/`
-- `src/components/app-mobile/`
+- `src/app/app/chat/`
+- `src/app/app/produzione/foglio-ingresso-mp`
+- `src/middleware.ts`
+- `src/components/layout/AppGestionaleFrame.tsx`
 - `src/components/produzione/FoglioIngressoMpForm.tsx`
