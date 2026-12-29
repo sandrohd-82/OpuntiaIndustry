@@ -130,6 +130,7 @@ type Props = {
   colorMenu?: boolean;
   branchToggle?: boolean;
   layerDepth?: number;
+  soloVociAttive?: boolean;
 };
 
 /** Menu Chat: Per argomento + Fra utenti con elenchi dinamici. */
@@ -139,6 +140,7 @@ export function ChatSidebarNav({
   colorMenu = false,
   branchToggle = false,
   layerDepth = 1,
+  soloVociAttive = false,
 }: Props) {
   const pathname = usePathname();
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -267,6 +269,14 @@ export function ChatSidebarNav({
     return toneForNavPath(path, pageAccess, childItems);
   }
 
+  function voceAttiva(
+    path: string,
+    childItems: readonly NavItem[] = []
+  ): boolean {
+    if (!soloVociAttive || !pageAccess) return true;
+    return toneForNavPath(path, pageAccess, childItems) !== "off";
+  }
+
   function accessOf(
     path: string,
     childItems: readonly NavItem[] = []
@@ -307,8 +317,11 @@ export function ChatSidebarNav({
   const c0 = navContrast(layerDepth - 1);
   const c1 = navContrast(layerDepth);
   const c2 = navContrast(layerDepth + 1);
+  const mostraArgomenti = voceAttiva("/app/chat/argomenti", CHAT_ARGOMENTI_CHILDREN);
+  const mostraDirette = voceAttiva("/app/chat/dirette", CHAT_DIRETTE_CHILDREN);
   return (
     <ul className="mt-0.5 ml-2 space-y-0.5 pl-1.5">
+      {mostraArgomenti ? (
       <li
         data-nav-layer={openArg ? capNavLayer(layerDepth) : undefined}
       >
@@ -335,6 +348,7 @@ export function ChatSidebarNav({
         )}
         {openArg ? (
           <ul className="mt-0.5 ml-2 space-y-0.5 pl-1.5">
+            {voceAttiva("/app/chat/argomenti/nuovo") ? (
             <li>
               {withToggle(
                 "/app/chat/argomenti/nuovo",
@@ -351,6 +365,8 @@ export function ChatSidebarNav({
                 </Link>
               )}
             </li>
+            ) : null}
+            {voceAttiva("/app/chat/argomenti/elenco") ? (
             <li
               data-nav-layer={openElencoArg ? capNavLayer(layerDepth + 1) : undefined}
             >
@@ -406,10 +422,13 @@ export function ChatSidebarNav({
                 </ul>
               ) : null}
             </li>
+            ) : null}
           </ul>
         ) : null}
       </li>
+      ) : null}
 
+      {mostraDirette ? (
       <li
         data-nav-layer={openDir ? capNavLayer(layerDepth) : undefined}
       >
@@ -436,6 +455,7 @@ export function ChatSidebarNav({
         )}
         {openDir ? (
           <ul className="mt-0.5 ml-2 space-y-0.5 pl-1.5">
+            {voceAttiva("/app/chat/dirette/nuova") ? (
             <li>
               {withToggle(
                 "/app/chat/dirette/nuova",
@@ -452,6 +472,8 @@ export function ChatSidebarNav({
                 </Link>
               )}
             </li>
+            ) : null}
+            {voceAttiva("/app/chat/dirette/elenco") ? (
             <li
               data-nav-layer={openElencoDir ? capNavLayer(layerDepth + 1) : undefined}
             >
@@ -507,9 +529,11 @@ export function ChatSidebarNav({
                 </ul>
               ) : null}
             </li>
+            ) : null}
           </ul>
         ) : null}
       </li>
+      ) : null}
     </ul>
   );
 }

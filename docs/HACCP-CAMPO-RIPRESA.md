@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `4ce101f03f69`  
+Ultimo commit di questo lavoro: `c1fbfc6ea573`  
 Produzione gestionale: https://www.opuntiaindustry.com/app  
 I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
@@ -27,7 +27,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
 - Telefono e desktop usano lo stesso gestionale `/app`, con lo stesso login e il codice via email.
-- Da smartphone il menu è quello del gestionale, adattato allo schermo. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
+- Da smartphone il menu è quello del gestionale, adattato allo schermo. L’hamburger apre un solo menu, senza errore, e mostra solo le voci attive. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
 - Foglio Ingresso MP: `/app/produzione/foglio-ingresso-mp`. Chat: `/app/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
 - APK e icona iPhone aprono il gestionale.
 - Scarica l'app sta nel menu del gestionale, dopo il login. I vecchi link pubblici di installazione non scaricano piu. Se il login e gia fatto, l'app riprende quella sessione.
@@ -55,6 +55,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Telefono e desktop sullo stesso gestionale | A | Login unico con codice email. Da telefono si usa `/app`. I vecchi `/haccp` di foglio, Chat e registri tornano sul gestionale. APK 1.1.2 e icona iPhone aprono `/app/dashboard` | `f3af7c824a78` |
 | Scarica l'app dopo il login | A | Voce nel menu. Scarico interno. L'app riprende la sessione gia aperta. APK 1.1.3 | `5eec33fb1d0c` |
 | Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
+| Menu hamburger smartphone | — | Un solo menu del gestionale. Niente errore all’apertura. Da telefono restano solo le voci attive | `c1fbfc6ea573` |
 
 ### Regole già in vigore
 

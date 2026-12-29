@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -708,7 +708,7 @@ export function AppSidebar({
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const sync = () => setMenuMobile(mq.matches);
     sync();
@@ -1362,11 +1362,11 @@ export function AppSidebar({
                   />
                   {!rail && open ? (
                     <NavTree
-                      sections={
+                      sections={filtraVociMobile(
                         applyPageFilter
                           ? filterNavByPageAccess(webSections, pageAccess)
                           : webSections
-                      }
+                      )}
                       pathname={pathname}
                       openMap={openMap}
                       toggle={toggle}
@@ -1555,6 +1555,7 @@ export function AppSidebar({
                       colorMenu={testMenuMode}
                       branchToggle={canToggleAreas}
                       layerDepth={1}
+                      soloVociAttive={menuMobile}
                     />
                   ) : null}
                 </li>
