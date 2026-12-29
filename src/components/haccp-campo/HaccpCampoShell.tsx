@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { signOut } from "@/app/actions/auth";
 import { HaccpCampoProvider, useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { HaccpCampoPwa } from "@/components/haccp-campo/HaccpCampoPwa";
+import {
+  APP_MOBILE_AREE_PRONTE,
+  APP_MOBILE_SCORCIATOIE,
+  isAppMobileRamo,
+  type AppMobileVoce,
+} from "@/lib/app-mobile/aree-pronte";
 import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
 
 const NAV = [
@@ -14,6 +20,58 @@ const NAV = [
   { href: "/haccp/storico", label: "Storico", match: (p: string) => p.startsWith("/haccp/storico") || p.startsWith("/haccp/lotti") },
   { href: "/haccp/altro", label: "Altro", match: (p: string) => p.startsWith("/haccp/altro") || p.startsWith("/haccp/sop") || p.startsWith("/haccp/installa") },
 ] as const;
+
+function MenuVoci({
+  voci,
+  livello,
+  pathname,
+  onNavigate,
+}: {
+  voci: readonly AppMobileVoce[];
+  livello: number;
+  pathname: string;
+  onNavigate: () => void;
+}) {
+  return (
+    <ul className={livello === 0 ? "space-y-1" : "mt-1 space-y-1 border-l border-emerald-900/10 pl-3"}>
+      {voci.map((voce) => {
+        if (isAppMobileRamo(voce)) {
+          return (
+            <li key={voce.slug}>
+              <p
+                className={`px-2 py-2 text-xs font-extrabold uppercase tracking-wider ${
+                  livello === 0 ? "text-[#1b4332]" : "text-emerald-800"
+                }`}
+              >
+                {voce.label}
+              </p>
+              <MenuVoci
+                voci={voce.children}
+                livello={livello + 1}
+                pathname={pathname}
+                onNavigate={onNavigate}
+              />
+            </li>
+          );
+        }
+        const active = pathname === voce.href;
+        return (
+          <li key={voce.slug}>
+            <Link
+              href={voce.href}
+              onClick={onNavigate}
+              className={`block rounded-xl px-3 py-2.5 text-sm font-bold ${
+                active ? "bg-[#1b4332] text-white" : "text-slate-700"
+              }`}
+            >
+              {voce.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function ShellInner({
   children,
@@ -24,22 +82,43 @@ function ShellInner({
 }) {
   const pathname = usePathname();
   const { live } = useHaccpCampo();
+  const [menuAperto, setMenuAperto] = useState(false);
+  const titolo = useMemo(() => {
+    if (pathname.startsWith("/haccp/r/")) return "Registro";
+    if (pathname.startsWith("/haccp/storico")) return "Storico";
+    if (pathname.startsWith("/haccp/altro") || pathname.startsWith("/haccp/sop")) return "Altro";
+    return "Opuntia Industry";
+  }, [pathname]);
 
   return (
     <div className="haccp-campo min-h-[100dvh] bg-[#f4f7f5] text-slate-900">
       <header className="sticky top-0 z-30 border-b border-emerald-900/10 bg-[#1b4332] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
         <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
-              HACCP Campo
-            </p>
-            {HACCP_CAMPO_MODALITA_TEST ? (
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
-                Area di test
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              aria-label="Apri menu"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/10"
+              onClick={() => setMenuAperto(true)}
+            >
+              <span className="flex flex-col gap-1.5">
+                <span className="block h-0.5 w-5 bg-white" />
+                <span className="block h-0.5 w-5 bg-white" />
+                <span className="block h-0.5 w-5 bg-white" />
+              </span>
+            </button>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
+                Opuntia Industry
               </p>
-            ) : null}
-            <h1 className="truncate text-base font-extrabold">Opuntiaitalia</h1>
-            <p className="truncate text-[11px] text-emerald-100/80">{operatore}</p>
+              {HACCP_CAMPO_MODALITA_TEST ? (
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
+                  Area di test
+                </p>
+              ) : null}
+              <h1 className="truncate text-base font-extrabold">{titolo}</h1>
+              <p className="truncate text-[11px] text-emerald-100/80">{operatore}</p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <span
@@ -60,6 +139,50 @@ function ShellInner({
           </div>
         </div>
       </header>
+
+      {menuAperto ? (
+        <div className="fixed inset-0 z-40">
+          <button
+            type="button"
+            aria-label="Chiudi menu"
+            className="absolute inset-0 bg-slate-950/40"
+            onClick={() => setMenuAperto(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col bg-white shadow-xl">
+            <div className="bg-[#1b4332] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
+                Menu
+              </p>
+              <p className="text-lg font-extrabold">Opuntia Industry</p>
+              <p className="text-xs text-emerald-100/80">Aree pronte per smartphone</p>
+            </div>
+            <div className="flex-1 overflow-y-auto px-3 py-3">
+              <MenuVoci
+                voci={APP_MOBILE_AREE_PRONTE}
+                livello={0}
+                pathname={pathname}
+                onNavigate={() => setMenuAperto(false)}
+              />
+              <p className="mt-4 px-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                App
+              </p>
+              <ul className="mt-1 space-y-1">
+                {APP_MOBILE_SCORCIATOIE.map((voce) => (
+                  <li key={voce.slug}>
+                    <Link
+                      href={voce.href}
+                      onClick={() => setMenuAperto(false)}
+                      className="block rounded-xl px-3 py-2.5 text-sm font-bold text-slate-700"
+                    >
+                      {voce.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
+        </div>
+      ) : null}
 
       <HaccpCampoPwa />
 

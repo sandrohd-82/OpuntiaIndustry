@@ -59,7 +59,7 @@ export function HaccpCampoPwa() {
           </p>
         ) : (
           <p className="mt-1 text-xs text-slate-600">
-            Installa HACCP Campo sulla Home per aprirlo a schermo intero.
+            Installa Opuntia Industry sulla Home per aprirla a schermo intero.
           </p>
         )}
         <div className="mt-2 flex gap-2">

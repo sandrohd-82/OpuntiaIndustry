@@ -26,11 +26,11 @@ export async function GET(request: Request) {
       <key>IsRemovable</key>
       <true/>
       <key>Label</key>
-      <string>HACCP Campo</string>
+      <string>Opuntia Industry</string>
       <key>PayloadDescription</key>
-      <string>Icona HACCP Campo sulla schermata Home. Stesso login del gestionale.</string>
+      <string>Icona Opuntia Industry sulla schermata Home. Stesso login del gestionale.</string>
       <key>PayloadDisplayName</key>
-      <string>HACCP Campo</string>
+      <string>Opuntia Industry</string>
       <key>PayloadIdentifier</key>
       <string>com.opuntiaindustry.haccpcampo.webclip</string>
       <key>PayloadType</key>
@@ -46,9 +46,9 @@ export async function GET(request: Request) {
     </dict>
   </array>
   <key>PayloadDescription</key>
-  <string>Installa HACCP Campo sulla Home. Non è un'app App Store: apre l'interfaccia web ufficiale.</string>
+  <string>Installa Opuntia Industry sulla Home. Non è un'app App Store: apre l'interfaccia web ufficiale.</string>
   <key>PayloadDisplayName</key>
-  <string>HACCP Campo Opuntia</string>
+  <string>Opuntia Industry</string>
   <key>PayloadIdentifier</key>
   <string>com.opuntiaindustry.haccpcampo</string>
   <key>PayloadOrganization</key>
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
   return new NextResponse(body, {
     headers: {
       "Content-Type": "application/x-apple-aspen-config",
-      "Content-Disposition": 'attachment; filename="HaccpCampo.mobileconfig"',
+      "Content-Disposition": 'attachment; filename="OpuntiaIndustry.mobileconfig"',
     },
   });
 }

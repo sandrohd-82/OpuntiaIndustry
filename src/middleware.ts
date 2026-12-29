@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
 import { TWO_FA_SESSION_COOKIE } from "@/lib/auth/constants";
 import { isHaccpCampoPath, safePostLoginRedirect } from "@/lib/auth/redirect-sicuro";
+import { APP_MOBILE_HOME, isSmartphoneUserAgent } from "@/lib/app-mobile/dispositivo";
 import {
   cercaLinkOspite,
   COOKIE_OSPITE_COMMERCIALISTA,
@@ -60,9 +61,18 @@ async function instrada(request: NextRequest) {
   const isVerifyPage = pathname === VERIFY_PATH;
   const isAppArea = pathname.startsWith("/app");
   const isHaccpArea = isHaccpCampoPath(pathname);
+  const smartphone = isSmartphoneUserAgent(request.headers.get("user-agent"));
   const isProfiloApple = pathname === "/haccp/installa/profilo";
   if (isProfiloApple) {
     return supabaseResponse;
+  }
+
+  if (smartphone && (isAppArea || pathname === "/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = user ? APP_MOBILE_HOME : "/login";
+    url.search = "";
+    if (!user) url.searchParams.set("redirect", APP_MOBILE_HOME);
+    return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }
   if (!user) {
     const tokenQuery = request.nextUrl.searchParams.get("accesso")?.trim() ?? "";
@@ -138,7 +148,7 @@ async function instrada(request: NextRequest) {
     if (isAppArea || isHaccpArea || isVerifyPage) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
-      url.searchParams.set("redirect", pathname);
+      url.searchParams.set("redirect", smartphone ? APP_MOBILE_HOME : pathname);
       if (statoOperativo !== "operativo") {
         url.searchParams.set("motivo", statoOperativo);
       }

@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "Installa HACCP Campo — Opuntiaitalia",
+  title: "Installa Opuntia Industry",
   description: "File Apple, istruzioni Home e accesso web da smartphone",
   manifest: "/haccp-campo.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "HACCP Campo",
+    title: "Opuntia Industry",
     statusBarStyle: "black-translucent",
   },
   icons: {

@@ -14,7 +14,7 @@ export async function requireHaccpCampoAccess() {
     userCanAccessArea(auth.areas, "produzione") ||
     userCanAccessArea(auth.areas, "magazzino") ||
     userCanAccessArea(auth.areas, "amministrazione");
-  if (!ok) redirect("/app/dashboard");
+  if (!ok) redirect("/accesso-app");
   return { auth };
 }
 

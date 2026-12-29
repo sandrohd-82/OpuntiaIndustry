@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { APP_MOBILE_HOME, isSmartphoneUserAgent } from "@/lib/app-mobile/dispositivo";
 import { isHaccpCampoPath } from "@/lib/auth/redirect-sicuro";
 import {
   isOperatorSelfLoginAllowed,
@@ -14,8 +16,14 @@ type Props = {
 export default async function LoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const linkScaduto = params.motivo === "link";
-  const redirectTo = params.redirect ?? "";
-  const campo = isHaccpCampoPath(redirectTo);
+  const headerList = await headers();
+  const smartphone = isSmartphoneUserAgent(headerList.get("user-agent"));
+  const redirectTo = smartphone
+    ? isHaccpCampoPath(params.redirect ?? "")
+      ? (params.redirect ?? APP_MOBILE_HOME)
+      : APP_MOBILE_HOME
+    : (params.redirect ?? "");
+  const campo = smartphone || isHaccpCampoPath(redirectTo);
   const motivo = params.motivo
     ? parseProfileStatoOperativo(params.motivo)
     : null;
@@ -30,9 +38,9 @@ export default async function LoginPage({ searchParams }: Props) {
         <header className="bg-[#1b4332] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white">
           <div className="mx-auto max-w-lg">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
-              HACCP Campo
+              Opuntia Industry
             </p>
-            <h1 className="text-xl font-extrabold">Opuntiaitalia</h1>
+            <h1 className="text-xl font-extrabold">App ufficiale</h1>
             <p className="mt-1 text-sm text-emerald-100/80">
               Area di test. Accesso con email e password del gestionale.
             </p>
@@ -56,7 +64,7 @@ export default async function LoginPage({ searchParams }: Props) {
             </p>
             <p className="mt-3 text-center text-sm">
               <Link href="/haccp-installa" className="font-semibold text-[#1b4332]">
-                Installa su iPhone o Android
+                Installa Opuntia Industry
               </Link>
             </p>
           </div>

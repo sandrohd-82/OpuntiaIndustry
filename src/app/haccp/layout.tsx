@@ -3,12 +3,12 @@ import { HaccpCampoShell } from "@/components/haccp-campo/HaccpCampoShell";
 import { nomeOperatore, requireHaccpCampoAccess } from "@/lib/haccp-campo/accesso";
 
 export const metadata: Metadata = {
-  title: "HACCP Campo — Opuntiaitalia",
-  description: "Registri di campo in prova, accesso con email e password del gestionale",
+  title: "Opuntia Industry",
+  description: "App ufficiale smartphone: aree pronte, accesso con email e password del gestionale",
   manifest: "/haccp-campo.webmanifest",
   appleWebApp: {
     capable: true,
-    title: "HACCP Campo",
+    title: "Opuntia Industry",
     statusBarStyle: "black-translucent",
   },
   icons: {

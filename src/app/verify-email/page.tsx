@@ -31,7 +31,7 @@ export default async function VerifyEmailPage({ searchParams }: Props) {
         <header className="bg-[#1b4332] px-4 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-white">
           <div className="mx-auto max-w-lg">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-200">
-              HACCP Campo
+              Opuntia Industry
             </p>
             <h1 className="text-xl font-extrabold">Verifica email</h1>
             <p className="mt-1 text-sm text-emerald-100/80">

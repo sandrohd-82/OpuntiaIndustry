@@ -274,7 +274,7 @@ export function HaccpInstallaBoard({
         href="/haccp"
         className="block rounded-2xl bg-[#1b4332] p-4 text-center text-sm font-bold text-white"
       >
-        Apri HACCP Campo nel browser
+        Apri Opuntia Industry nel browser
       </a>
     </div>
   );
