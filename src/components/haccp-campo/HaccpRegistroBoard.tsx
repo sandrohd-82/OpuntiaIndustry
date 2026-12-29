@@ -11,6 +11,7 @@ import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import {
   etichettaQuandoRegistrazione,
   giacenzaMagazzino,
+  isLottoLavorazione,
   oggiIso,
   pesoLottoLavorazione,
   prelieviCampionamento,
@@ -24,6 +25,7 @@ import {
   trovaLottoUfficiale,
 } from "@/lib/haccp-campo/lotti-ufficiali";
 import { etichettaProdottoHaccp, trovaProdottoHaccp } from "@/lib/haccp-campo/prodotti";
+import { etichettaClienteHaccp } from "@/lib/haccp-campo/clienti";
 import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
 import {
   etichettaFornitoreSop01,
@@ -65,6 +67,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     lottiUfficiali,
     confezionamenti,
     prodotti,
+    clienti,
     registrazioni,
     loading,
     error,
@@ -133,7 +136,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     [registrazioni]
   );
   const lottiTrituratiL = useMemo(
-    () => lottiTriturati.filter((lotto) => lotto.value.startsWith("L-")),
+    () => lottiTriturati.filter((lotto) => isLottoLavorazione(lotto.value)),
     [lottiTriturati]
   );
   const campionamenti = useMemo(
@@ -234,6 +237,12 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         label: etichettaMateriaSop01(materia),
       }));
     }
+    if (campo.anagrafica === "cliente") {
+      return clienti.clienti.map((cliente) => ({
+        value: cliente.id,
+        label: etichettaClienteHaccp(cliente),
+      }));
+    }
     if (tipo === "produzione" && campo.key === "articoloId") {
       return prodotti.prodotti.map((prodotto) => ({
         value: prodotto.codice,
@@ -261,7 +270,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         : lottiProduzione;
     }
     if (campo.fromLotti === "triturato") {
-      return tipo === "unione_lotti" ? lottiTrituratiL : lottiTriturati;
+      return lottiTrituratiL;
     }
     if (campo.fromLotti === "campionamento") return campionamenti;
     return [];
@@ -364,6 +373,16 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
       {tipo === "unione_lotti" && lottiTrituratiL.length < 2 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
           Servono almeno due lotti L- già triturati.
+        </p>
+      ) : null}
+      {tipo === "spedizione" && lottiTrituratiL.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto L- già triturato. Completa prima la triturazione.
+        </p>
+      ) : null}
+      {tipo === "spedizione" && clienti.clienti.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun cliente ufficiale con targa C. Completa l’anagrafica in Amministrazione.
         </p>
       ) : null}
       {(tipo === "campionamento" || tipo === "termoigro") && lottiProduzioneL.length === 0 ? (

@@ -13,6 +13,7 @@ import {
   giacenzaMagazzino,
   isLottoLavorazione,
   lottoLavorazioneEsiste,
+  lottoTrituratoEsiste,
   oggiIso,
   pesoLottoLavorazione,
   prelieviCampionamento,
@@ -34,6 +35,12 @@ import {
   trovaProdottoHaccp,
   type HaccpCampoProdotti,
 } from "@/lib/haccp-campo/prodotti";
+import {
+  etichettaClienteHaccp,
+  mapClientiUfficiali,
+  trovaClienteHaccp,
+  type HaccpCampoClienti,
+} from "@/lib/haccp-campo/clienti";
 import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
 import {
@@ -140,6 +147,50 @@ async function caricaProdottiPropri(): Promise<HaccpCampoProdotti> {
   const { data, error } = await supabase.rpc("haccp_campo_prodotti_propri");
   if (error) throw new Error(error.message);
   return mapProdottiPropri(data);
+}
+
+async function caricaClientiUfficiali(): Promise<HaccpCampoClienti> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("haccp_campo_clienti_ufficiali");
+  if (error) throw new Error(error.message);
+  return mapClientiUfficiali(data);
+}
+
+async function arricchisciPayloadSpedizione(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>
+): Promise<{ payload: Record<string, unknown> } | { error: string }> {
+  if (tipo !== "spedizione") return { payload };
+
+  const clienteRaw = testo(payload.clienteB2B);
+  if (!uuidSchema.safeParse(clienteRaw).success) {
+    return { error: "Seleziona un cliente ufficiale." };
+  }
+
+  const supabase = await createClient();
+  const { data: esito, error } = await supabase.rpc("haccp_campo_cliente_ufficiale_valida", {
+    p_cliente: clienteRaw,
+  });
+  if (error) return { error: error.message };
+  if (String(esito ?? "") !== "ok") {
+    return { error: String(esito || "Cliente non ammesso alla spedizione.") };
+  }
+
+  const catalogo = await caricaClientiUfficiali();
+  const cliente = trovaClienteHaccp(catalogo, clienteRaw);
+  if (!cliente) {
+    return { error: "Cliente non più disponibile in anagrafica." };
+  }
+
+  return {
+    payload: {
+      ...payload,
+      clienteId: cliente.id,
+      clienteTarga: cliente.codiceTarga,
+      clienteNome: cliente.ragioneSociale,
+      clienteB2B: etichettaClienteHaccp(cliente),
+    },
+  };
 }
 
 async function prossimoLottoProduzione(input: {
@@ -356,6 +407,7 @@ export async function caricaHaccpCampoAction(): Promise<
       lottiUfficiali: HaccpCampoLottiUfficiali;
       confezionamenti: HaccpCampoConfezionamento[];
       prodotti: HaccpCampoProdotti;
+      clienti: HaccpCampoClienti;
       registrazioni: HaccpCampoRegistrazione[];
       operatore: string;
     }
@@ -364,18 +416,20 @@ export async function caricaHaccpCampoAction(): Promise<
   try {
     const { auth } = await requireHaccpCampoAccess();
     const supabase = await createClient();
-    const [catalogoRes, sop01, lottiUfficiali, confezionamenti, prodotti, registrazioni] = await Promise.all([
-      supabase
-        .from("haccp_ponte_catalogo")
-        .select("id, tipo, codice, nome, dettaglio, payload, ordine")
-        .is("deleted_at", null)
-        .order("ordine", { ascending: true }),
-      caricaCatalogoSop01(),
-      caricaLottiUfficiali(),
-      caricaConfezionamentiMp(),
-      caricaProdottiPropri(),
-      listaRegistrazioniInterne(),
-    ]);
+    const [catalogoRes, sop01, lottiUfficiali, confezionamenti, prodotti, clienti, registrazioni] =
+      await Promise.all([
+        supabase
+          .from("haccp_ponte_catalogo")
+          .select("id, tipo, codice, nome, dettaglio, payload, ordine")
+          .is("deleted_at", null)
+          .order("ordine", { ascending: true }),
+        caricaCatalogoSop01(),
+        caricaLottiUfficiali(),
+        caricaConfezionamentiMp(),
+        caricaProdottiPropri(),
+        caricaClientiUfficiali(),
+        listaRegistrazioniInterne(),
+      ]);
     if (catalogoRes.error) return { success: false, error: catalogoRes.error.message };
     return {
       success: true,
@@ -386,6 +440,7 @@ export async function caricaHaccpCampoAction(): Promise<
       lottiUfficiali,
       confezionamenti,
       prodotti,
+      clienti,
       registrazioni,
       operatore: nomeOperatore(auth),
     };
@@ -686,6 +741,12 @@ function validaRegole(
   }
   if (tipo === "spedizione") {
     const lotto = testo(payload.lottoProd);
+    if (!isLottoLavorazione(lotto) || !lottoTrituratoEsiste(esistenti, lotto)) {
+      return "Seleziona un lotto L- già triturato.";
+    }
+    if (!uuidSchema.safeParse(testo(payload.clienteId)).success) {
+      return "Seleziona un cliente ufficiale.";
+    }
     const residuo = residuoSpedibile(esistenti, lotto);
     if (numero(payload.kgSpediti) > residuo + 0.05) {
       return `Kg superiori al residuo spedibile (${residuo} kg).`;
@@ -900,7 +961,9 @@ export async function salvaHaccpCampoAction(input: {
       esistenti
     );
     if ("error" in lavorazione) return { success: false, error: lavorazione.error };
-    const payload = lavorazione.payload;
+    const spedizione = await arricchisciPayloadSpedizione(tipo, lavorazione.payload);
+    if ("error" in spedizione) return { success: false, error: spedizione.error };
+    const payload = spedizione.payload;
     const regola = validaRegole(tipo, payload, esistenti);
     if (regola) return { success: false, error: regola };
 

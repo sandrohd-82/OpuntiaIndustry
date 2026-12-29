@@ -148,6 +148,15 @@ export function isLottoLavorazione(codice: string): boolean {
   return Boolean(parseLottoAgrinsicilia(codice));
 }
 
+export function lottoTrituratoEsiste(
+  rows: HaccpCampoRegistrazione[],
+  lotto: string
+): boolean {
+  const codice = lotto.trim();
+  if (!isLottoLavorazione(codice)) return false;
+  return rows.some((r) => r.tipo === "triturazione" && r.lotto === codice);
+}
+
 export function lottoLavorazioneEsiste(
   rows: HaccpCampoRegistrazione[],
   lotto: string

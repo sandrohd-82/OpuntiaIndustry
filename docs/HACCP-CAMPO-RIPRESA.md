@@ -1,10 +1,9 @@
 # HACCP Campo — punto di ripresa
 
-Data: 27/12/2026  
+Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `eaed1705bad7`  
-Produzione: https://www.opuntiaindustry.com/haccp  
-Locale: http://localhost:3000/haccp
+Ultimo commit di questo lavoro: da aggiornare dopo il push spedizioni  
+Produzione: https://www.opuntiaindustry.com/haccp
 
 Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `origin/main`.
 
@@ -13,10 +12,10 @@ Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `o
 1. Apri il progetto `OpuntiaIndustry` sull’altro PC.
 2. Esegui `git pull origin main`.
 3. Apri una chat nuova e scrivi:  
-   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Siamo fermi alla proposta spedizioni.`
+   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Siamo fermi alla proposta sanificazioni.`
 4. Non rifare le aree già chiuse. Non applicare di nuovo le migrazioni HACCP già presenti in produzione, salvo verifica.
 
-Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl`, anche se `schema_migrations` remoto non elenca tutte le migrazioni `20261224*` / `20261227*`. Per applicarne di nuove si è usato `npx supabase db query --remote --yes --file ...`.
+Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl`, anche se `schema_migrations` remoto non elenca tutte le migrazioni `20261224*` / `20261227*` / `20261229*`. Per applicarne di nuove si è usato `npx supabase db query --remote --yes --file ...`.
 
 ## Metodo concordato
 
@@ -38,6 +37,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Data arrivo e ora salvataggio | A | Arrivo sul foglio; ogni salvataggio tiene data e ora Europe/Rome | `ee9c1114ff07` |
 | Lavaggio, produzione, triturazione, unione | A | Lavaggio/produzione sui lotti ufficiali ricevuti; produzione genera `L-`; niente `FL-` e niente movimento magazzino | `8a32cdf60fcc` |
 | Campionamento, referti, quarantena | A | Solo lotti `L-` già prodotti o uniti; controlli sul ponte; locali ancora ponte | `eaed1705bad7` |
+| Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | da registrare dopo il push |
 
 ### Regole già in vigore
 
@@ -46,27 +46,16 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - Produzione: articoli ufficiali `prodotti_propri`; anteprima e generazione `L-GG.MM.AA/targaProdotto/targaFornitore/CodiceMP-progressivo`.
 - Triturazione e unione: usano quel `L-`. L’unione genera un nuovo `L-` dal primo lotto.
 - Campionamento: 100 g ogni 50 kg sul lotto `L-`.
+- Spedizione: solo `L-` già triturato e cliente ufficiale; i vecchi `LOT-` e i clienti ponte `C1`/`C2`/`C3` restano nello storico di test e non si selezionano più.
 - I vecchi `MAG-` e `LOT-` restano nello storico di test e non si selezionano più nei registri allineati.
 
 ## Da fare, in quest’ordine
 
-### 1. Spedizioni — proposta già inviata, scelta mancante
+### 1. Sanificazioni, locali, attrezzature, PNC — proposta da inviare
 
-Oggi la spedizione usa lotti triturati, anche i vecchi `LOT-`, e i clienti ponte `C1` / `C2` / `C3`.
+Oggi locali, attrezzature e agenti sono sul catalogo ponte. PNC ha il lotto come testo libero.
 
-Opzioni proposte:
-
-- **A (consigliata):** lotti `L-` triturati + clienti ufficiali (`C` + targa). DDT, mezzo, sigillo e CoA restano sul ponte. Nessun lotto di uscita e nessun movimento magazzino.
-- **B:** come A, e in più lettura di DDT o ordini già aperti nel gestionale, senza crearli.
-- **C:** oltre ai controlli, crea il lotto di uscita ufficiale e aggiorna magazzino o DDT.
-
-Domani serve solo la scelta: `A`, `B` oppure `C`.
-
-### 2. Sanificazioni, locali, attrezzature, PNC
-
-Non ancora proposta. Oggi locali, attrezzature e agenti sono sul catalogo ponte. PNC ha il lotto come testo libero.
-
-### 3. Chiusura modalità test
+### 2. Chiusura modalità test
 
 Non ancora proposta. Quando il collaudo è finito: `HACCP_CAMPO_MODALITA_TEST = false`, storico ufficiale, niente azzeramento test.
 
@@ -76,6 +65,7 @@ Non ancora proposta. Quando il collaudo è finito: `HACCP_CAMPO_MODALITA_TEST = 
 2. Lavaggio e produzione su quel lotto; in produzione deve comparire l’anteprima `L-`.
 3. Triturazione sul `L-`.
 4. Campionamento, referto e quarantena sullo stesso `L-`.
+5. Spedizione: solo `L-` triturato e cliente con targa `C`; DDT, targa mezzo, sigillo e CoA sul ponte.
 
 Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26/12/2026. Non bloccano il nuovo flusso.
 
@@ -90,3 +80,4 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261224130000_haccp_campo_ricevimento_crea_lotto.sql`
 - `supabase/migrations/20261224140000_haccp_campo_crea_lotto_anteprima.sql`
 - `supabase/migrations/20261227150000_haccp_campo_lavorazione_lotti.sql`
+- `supabase/migrations/20261229100000_haccp_campo_spedizioni.sql`

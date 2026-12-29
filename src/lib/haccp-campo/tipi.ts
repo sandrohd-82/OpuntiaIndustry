@@ -72,7 +72,7 @@ export type HaccpCampoCampo = {
   options?: { value: string; label: string }[];
   catalogo?: HaccpCampoCatalogoTipo;
   catalogoValue?: "codice" | "nome";
-  anagrafica?: "fornitore_mp" | "materia_prima";
+  anagrafica?: "fornitore_mp" | "materia_prima" | "cliente";
   fromLotti?: "ufficiale" | "magazzino" | "produzione" | "triturato" | "campionamento";
   hint?: string;
 };
@@ -280,10 +280,10 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "SPD",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoProd", label: "Lotto", kind: "select", required: true, fromLotti: "triturato" },
+      { key: "lottoProd", label: "Lotto L-", kind: "select", required: true, fromLotti: "triturato" },
       { key: "kgSpediti", label: "Kg spediti", kind: "number", required: true, step: "0.1" },
       { key: "totPallet", label: "Pallet", kind: "number", required: true, step: "1" },
-      { key: "clienteB2B", label: "Cliente", kind: "select", required: true, catalogo: "cliente", catalogoValue: "nome" },
+      { key: "clienteB2B", label: "Cliente", kind: "select", required: true, anagrafica: "cliente" },
       { key: "ddtUscita", label: "DDT uscita", kind: "text", required: true },
       { key: "targaMezzo", label: "Targa mezzo", kind: "text", required: true },
       { key: "sigilloNumero", label: "N. sigillo", kind: "text", required: true },

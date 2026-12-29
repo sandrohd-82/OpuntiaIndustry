@@ -6,6 +6,7 @@ import {
   giacenzaMagazzino,
   isLottoLavorazione,
   lottoLavorazioneEsiste,
+  lottoTrituratoEsiste,
   oraDaIso,
   oraRoma,
   pesoLottoLavorazione,
@@ -133,5 +134,7 @@ const lavorazioni = [
 assert.equal(isLottoLavorazione(lottoL), true);
 assert.equal(isLottoLavorazione("LOT-25.12.2026/A1T/F1/D.1.A-1"), false);
 assert.equal(lottoLavorazioneEsiste(lavorazioni, lottoL), true);
+assert.equal(lottoTrituratoEsiste(lavorazioni, lottoL), true);
+assert.equal(lottoTrituratoEsiste(lavorazioni, "LOT-25.12.2026/A1T/F1/D.1.A-1"), false);
 assert.equal(pesoLottoLavorazione(lavorazioni, lottoL), 76);
 assert.deepEqual(prelieviCampionamento(76), { numPrelievi: 2, grammiTotali: 200 });
