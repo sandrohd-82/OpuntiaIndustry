@@ -698,6 +698,7 @@ export function AppSidebar({
   const lastPathnameRef = useRef<string | null>(null);
   const mappaRichiesta = useRef(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [menuMobile, setMenuMobile] = useState(false);
 
   useEffect(() => {
     try {
@@ -706,6 +707,16 @@ export function AppSidebar({
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setMenuMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  const rail = collapsed && !menuMobile;
 
   function setRail(next: boolean) {
     setCollapsed(next);
@@ -1166,11 +1177,43 @@ export function AppSidebar({
   }
 
   function openFirstLevel(slug: string) {
-    if (collapsed) setRail(false);
+    if (rail) setRail(false);
     toggle(NAV_ROOT_KEY, slug);
   }
 
-  const canToggleAreas = testMenuMode && canCreateProfiles && !collapsed;
+  const canToggleAreas = testMenuMode && canCreateProfiles && !rail;
+
+  function voceMobileAttiva(
+    path: string,
+    childItems: readonly NavItem[] = []
+  ): boolean {
+    if (!menuMobile) return true;
+    return toneForAreaAccess(path, pageAccess, childItems) !== "off";
+  }
+
+  function filtraVociMobile(
+    items: readonly NavItem[]
+  ): NavItem[] {
+    if (!menuMobile) return [...items];
+    const out: NavItem[] = [];
+    for (const item of items) {
+      if (isNavBranch(item)) {
+        const children = filtraVociMobile(item.children);
+        if (
+          toneForSubtreeAccess(item.path, pageAccess, item.children) === "off" &&
+          children.length === 0
+        ) {
+          continue;
+        }
+        if (children.length > 0 || toneForNavPath(item.path, pageAccess) !== "off") {
+          out.push({ ...item, children });
+        }
+        continue;
+      }
+      if (toneForNavPath(item.path, pageAccess) !== "off") out.push(item);
+    }
+    return out;
+  }
   const showWebRow =
     showWeb &&
     webSections.length > 0 &&
@@ -1206,23 +1249,25 @@ export function AppSidebar({
     <aside
       data-app-sidebar
       className={`relative z-20 flex shrink-0 flex-col bg-[var(--sidebar)] text-[var(--sidebar-foreground)] transition-[width] duration-200 print:hidden ${
-        collapsed ? "w-16" : "w-64"
+        menuMobile ? "w-full" : rail ? "w-16" : "w-64"
       }`}
     >
       <button
         type="button"
-        onClick={() => setRail(!collapsed)}
-        title={collapsed ? "Espandi menu" : "Comprimi menu"}
-        aria-label={collapsed ? "Espandi menu" : "Comprimi menu"}
-        aria-expanded={!collapsed}
-        className="absolute top-3 right-0 z-40 flex h-10 w-10 translate-x-full items-center justify-center rounded-r-md bg-[var(--sidebar)] text-[var(--sidebar-muted)] hover:text-white"
+        onClick={() => setRail(!rail)}
+        title={rail ? "Espandi menu" : "Comprimi menu"}
+        aria-label={rail ? "Espandi menu" : "Comprimi menu"}
+        aria-expanded={!rail}
+        className={`absolute top-3 right-0 z-40 flex h-10 w-10 translate-x-full items-center justify-center rounded-r-md bg-[var(--sidebar)] text-[var(--sidebar-muted)] hover:text-white ${
+          menuMobile ? "hidden" : ""
+        }`}
       >
         <FaBars className="h-4 w-4" />
       </button>
       <div
-        className={`border-b border-slate-700 ${collapsed ? "px-2 py-3" : "px-3 py-4"}`}
+        className={`border-b border-slate-700 ${rail ? "px-2 py-3" : "px-3 py-4"}`}
       >
-        {collapsed ? (
+        {rail ? (
           <div className="flex flex-col items-center gap-2">
             <BrandLogoOnDark size="menuCollapsed" priority />
             <ProfileStatusLed
@@ -1265,7 +1310,7 @@ export function AppSidebar({
           </div>
         )}
       </div>
-      <nav className={`flex-1 overflow-y-auto ${collapsed ? "p-1.5" : "p-3"}`}>
+      <nav className={`flex-1 overflow-y-auto ${rail ? "p-1.5" : "p-3"}`}>
         <ul className="space-y-0.5">
           {(() => {
             const rows: Array<
@@ -1289,18 +1334,19 @@ export function AppSidebar({
             return rows;
           })().map((row) => {
             if (row.type === "web") {
+              if (!voceMobileAttiva(WEB_AREA_ACCESS_KEY, webSections)) return null;
               const open = openMap[NAV_ROOT_KEY] === "web";
               const active = isWebHubPath(pathname);
               return (
                 <li
                   key="web"
-                  data-nav-layer={open && !collapsed ? 0 : undefined}
+                  data-nav-layer={open && !rail ? 0 : undefined}
                 >
                   <FirstLevelButton
                     slug="web"
                     label="Web"
                     active={active}
-                    rail={collapsed}
+                    rail={rail}
                     contrast="light"
                     tone={
                       testMenuMode
@@ -1314,7 +1360,7 @@ export function AppSidebar({
                     areaAccess={areaToggle(WEB_AREA_ACCESS_KEY, webSections)}
                     onToggle={() => openFirstLevel("web")}
                   />
-                  {!collapsed && open ? (
+                  {!rail && open ? (
                     <NavTree
                       sections={
                         applyPageFilter
@@ -1338,6 +1384,9 @@ export function AppSidebar({
 
             const area = row.area;
             const href = areaPathFromSlug(area.slug);
+            if (!voceMobileAttiva(href, toneChildrenForArea(area.slug))) {
+              return null;
+            }
             const active =
               area.slug === "amministrazione"
                 ? pathMatches(pathname, href) && !isWebHubPath(pathname)
@@ -1361,7 +1410,7 @@ export function AppSidebar({
                   isSuperadmin
                 )
               : null;
-            const treeSections =
+            const treeSectionsBase =
               area.slug === "produzione" && treeSectionsFiltered
                 ? applyDaProcessareBadge(treeSectionsFiltered, daProcessareCount)
                 : area.slug === "promemorie-e-note" && treeSectionsFiltered
@@ -1377,6 +1426,9 @@ export function AppSidebar({
                           spedizioneAttesaCount
                         )
                       : treeSectionsFiltered;
+            const treeSections = treeSectionsBase
+              ? filtraVociMobile(treeSectionsBase)
+              : null;
             const toneChildren = toneChildrenForArea(area.slug);
             const areaTone = testMenuMode
               ? area.slug === "webmail" && webmailGrantTone
@@ -1402,7 +1454,7 @@ export function AppSidebar({
             const extra =
               area.slug === "chat" ? (
                 <ChatUnreadBadge userId={userId} />
-              ) : area.slug === "webmail" && isSuperadmin && !collapsed ? (
+              ) : area.slug === "webmail" && isSuperadmin && !rail ? (
                 <Link
                   href="/app/webmail/impostazioni"
                   prefetch
@@ -1420,13 +1472,13 @@ export function AppSidebar({
               return (
                 <li
                   key={area.area_id}
-                  data-nav-layer={open && !collapsed ? 0 : undefined}
+                  data-nav-layer={open && !rail ? 0 : undefined}
                 >
                   <FirstLevelButton
                     slug={area.slug}
                     label={area.name}
                     active={active}
-                    rail={collapsed}
+                    rail={rail}
                     badge={
                       area.slug === "promemorie-e-note" && pnAttivitaUnread > 0
                         ? {
@@ -1460,7 +1512,7 @@ export function AppSidebar({
                     areaAccess={areaAccess}
                     onToggle={() => openFirstLevel(area.slug)}
                   />
-                  {!collapsed && open && (
+                  {!rail && open && (
                     <NavTree
                       sections={treeSections}
                       pathname={pathname}
@@ -1483,20 +1535,20 @@ export function AppSidebar({
               return (
                 <li
                   key={area.area_id}
-                  data-nav-layer={open && !collapsed ? 0 : undefined}
+                  data-nav-layer={open && !rail ? 0 : undefined}
                 >
                   <FirstLevelButton
                     slug={area.slug}
                     label={area.name}
                     active={active}
-                    rail={collapsed}
+                    rail={rail}
                     extra={extra}
                     tone={areaTone}
                     contrast="light"
                     areaAccess={areaAccess}
                     onToggle={() => openFirstLevel(area.slug)}
                   />
-                  {!collapsed && open ? (
+                  {!rail && open ? (
                     <ChatSidebarNav
                       userId={userId}
                       pageAccess={pageAccess}
@@ -1514,20 +1566,20 @@ export function AppSidebar({
               return (
                 <li
                   key={area.area_id}
-                  data-nav-layer={open && !collapsed ? 0 : undefined}
+                  data-nav-layer={open && !rail ? 0 : undefined}
                 >
                   <FirstLevelButton
                     slug={area.slug}
                     label={area.name}
                     active={active}
-                    rail={collapsed}
+                    rail={rail}
                     extra={extra}
                     tone={areaTone}
                     contrast="light"
                     areaAccess={areaAccess}
                     onToggle={() => openFirstLevel(area.slug)}
                   />
-                  {!collapsed && open ? (
+                  {!rail && open ? (
                     <WebmailSidebarNav
                       testMenuMode={testMenuMode}
                       branchToggle={canToggleAreas}
@@ -1547,10 +1599,10 @@ export function AppSidebar({
                     prefetch
                     title={area.name}
                     aria-label={area.name}
-                    className={`min-w-0 flex-1 ${itemClass(active, false, collapsed, areaTone)}`}
+                    className={`min-w-0 flex-1 ${itemClass(active, false, rail, areaTone)}`}
                   >
                     <AreaIcon slug={area.slug} />
-                    {collapsed ? null : (
+                    {rail ? null : (
                       <span className={`truncate ${labelClass(areaTone)}`}>
                         {area.name}
                       </span>
@@ -1568,7 +1620,7 @@ export function AppSidebar({
           })}
         </ul>
       </nav>
-      <div className={`border-t border-slate-700 ${collapsed ? "p-1.5" : "p-3"}`}>
+      <div className={`border-t border-slate-700 ${rail ? "p-1.5" : "p-3"}`}>
         <Link
           href="/app/scarica-app"
           prefetch
@@ -1577,11 +1629,11 @@ export function AppSidebar({
           className={`flex items-center gap-2 ${itemClass(
             pathname === "/app/scarica-app" || pathname.startsWith("/app/scarica-app/"),
             false,
-            collapsed
+            rail
           )}`}
         >
           <FaDownload className="h-4 w-4 shrink-0" />
-          {collapsed ? null : <span className="truncate">Scarica l&apos;app</span>}
+          {rail ? null : <span className="truncate">Scarica l&apos;app</span>}
         </Link>
       </div>
     </aside>
