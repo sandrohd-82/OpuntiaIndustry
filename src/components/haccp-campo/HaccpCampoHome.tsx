@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { oggiIso } from "@/lib/haccp-campo/lotti";
 import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
-import { HACCP_CAMPO_REGISTRI } from "@/lib/haccp-campo/tipi";
+import { HACCP_CAMPO_REGISTRI_OPERATIVI } from "@/lib/haccp-campo/tipi";
 
 export function HaccpCampoHome() {
   const { registrazioni, loading, error } = useHaccpCampo();
@@ -61,7 +61,7 @@ export function HaccpCampoHome() {
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          {HACCP_CAMPO_REGISTRI.slice(0, 6).map((reg) => (
+          {HACCP_CAMPO_REGISTRI_OPERATIVI.slice(0, 6).map((reg) => (
             <Link
               key={reg.tipo}
               href={`/haccp/r/${reg.tipo}`}

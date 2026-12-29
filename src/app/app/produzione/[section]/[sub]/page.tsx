@@ -18,6 +18,8 @@ import { InAttesaRitiroBoard } from "@/components/produzione/InAttesaRitiroBoard
 import { HaccpLineeGuida } from "@/components/produzione/HaccpLineeGuida";
 import { HaccpRoutineBoard } from "@/components/produzione/HaccpRoutineBoard";
 import { ControlloProcessiElenco } from "@/components/produzione/ControlloProcessiVista";
+import { HaccpRegistroDesktop } from "@/components/haccp-campo/HaccpRegistroDesktop";
+import { HACCP_CAMPO_REGISTRI_OPERATIVI, isHaccpCampoTipo } from "@/lib/haccp-campo/tipi";
 import { listHaccpRoutineAction } from "@/app/actions/haccp";
 import { listHaccpLineeGuidaAction } from "@/app/actions/haccp-linee-guida";
 import { Suspense } from "react";
@@ -250,6 +252,21 @@ export default async function ProduzioneSubPage({ params, searchParams }: Props)
         <AppHeader title={page.label} subtitle={page.description} />
         <div className="p-6">
           <ControlloProcessiElenco />
+        </div>
+      </>
+    );
+  }
+
+  if (
+    section === "controlli-haccp" &&
+    isHaccpCampoTipo(sub) &&
+    HACCP_CAMPO_REGISTRI_OPERATIVI.some((registro) => registro.tipo === sub)
+  ) {
+    return (
+      <>
+        <AppHeader title={page.label} subtitle={page.description} />
+        <div className="p-6">
+          <HaccpRegistroDesktop tipo={sub} />
         </div>
       </>
     );

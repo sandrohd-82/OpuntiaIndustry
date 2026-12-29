@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSegnaDatiPagina } from "@/components/diagnostica/SegnaContenuto";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { FaPlus, FaTrash } from "react-icons/fa6";
-import { listPersoneMinimeAction } from "@/app/actions/organigramma";
 import {
   anteprimaMezzoIngressoAction,
   attachCaricoFotoFoglioAction,
@@ -19,6 +18,7 @@ import {
   listFornitoriIngressoAction,
   listMateriePrimeIngressoAction,
   listMezziIngressoAction,
+  listOperatoriIngressoAction,
   provaFoglioIngressoMpAction,
   saveFoglioIngressoMpAction,
   signedIngressoMpUrlAction,
@@ -49,6 +49,8 @@ import {
   quantitaContenitoriRiga,
   type IngressoMpUnita,
 } from "@/lib/produzione/ingresso-mp-unita";
+import { foglioIngressoBase } from "@/lib/produzione/foglio-ingresso-percorsi";
+import { foglioSop01Errore } from "@/lib/produzione/foglio-ingresso-sop01";
 type Props = {
   foglioId?: string;
 };
@@ -68,6 +70,8 @@ function isoToLocal(iso: string): string {
 
 export function FoglioIngressoMpForm({ foglioId }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+  const basePath = foglioIngressoBase(pathname);
   const [loading, setLoading] = useState(Boolean(foglioId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +116,10 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
   const [scaricoMezzo, setScaricoMezzo] = useState("muletto");
   const [operatoreId, setOperatoreId] = useState("");
   const [note, setNote] = useState("");
+  const [tempArea, setTempArea] = useState("");
+  const [fifoOre, setFifoOre] = useState("");
+  const [esitoRicevimento, setEsitoRicevimento] = useState("");
+  const [ncNote, setNcNote] = useState("");
   const [righe, setRighe] = useState<
     Array<{ confezionamentoId: string; quantitaConfezioni: string }>
   >([{ confezionamentoId: "", quantitaConfezioni: "" }]);
@@ -213,7 +221,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       listMateriePrimeIngressoAction(),
       listConfezionamentiMpAction(),
       listMezziIngressoAction(),
-      listPersoneMinimeAction(),
+      listOperatoriIngressoAction(),
     ]).then(([f, m, c, z, p]) => {
       if (f.success) setFornitori(f.items);
       if (m.success) setMaterie(m.items);
@@ -259,6 +267,12 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     setScaricoMezzo(next.scaricoMezzo || "muletto");
     setOperatoreId(next.operatoreMulettoId ?? "");
     setNote(next.note);
+    setTempArea(
+      next.tempAreaVentilataC == null ? "" : String(next.tempAreaVentilataC)
+    );
+    setFifoOre(next.fifoOre ? String(next.fifoOre) : "");
+    setEsitoRicevimento(next.esitoRicevimento ?? "");
+    setNcNote(next.ncNote ?? "");
     setRighe(
       next.confezioni.length
         ? next.confezioni.map((r) => ({
@@ -358,6 +372,13 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       scaricoMezzo,
       operatoreMulettoId: operatoreId || null,
       note,
+      tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
+      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
+      esitoRicevimento:
+        esitoRicevimento === "conforme" || esitoRicevimento === "non_conforme"
+          ? esitoRicevimento
+          : null,
+      ncNote,
       confezioni: righe
         .filter((r) => r.confezionamentoId)
         .map((r) => {
@@ -389,6 +410,10 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       scaricoMezzo,
       operatoreId,
       note,
+      tempArea,
+      fifoOre,
+      esitoRicevimento,
+      ncNote,
       righe,
     ]
   );
@@ -442,7 +467,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     }
     applyItem(res.item);
     if (!foglioId) {
-      router.replace(`/app/produzione/foglio-ingresso-mp/nuovo?id=${res.item.id}`);
+      router.replace(`${basePath}/nuovo?id=${res.item.id}`);
     }
     return res.item;
   }
@@ -458,7 +483,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       return;
     }
     if (!saved) return;
-    router.push("/app/produzione/foglio-ingresso-mp/aperti");
+    router.push(`${basePath}/aperti`);
   }
 
   async function dichiaraCompletato() {
@@ -471,6 +496,17 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     }
     if (!righe.some((r) => r.confezionamentoId)) {
       setError("Seleziona almeno un confezionamento e il numero.");
+      return;
+    }
+    const sopErr = foglioSop01Errore({
+      origine: item?.origine,
+      tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
+      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
+      esitoRicevimento: esitoRicevimento || null,
+      ncNote,
+    });
+    if (sopErr) {
+      setError(sopErr);
       return;
     }
     if (testMode) {
@@ -514,7 +550,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       setError(closed.error);
       return;
     }
-    router.push("/app/produzione/foglio-ingresso-mp/storico");
+    router.push(`${basePath}/storico`);
   }
 
   async function genera() {
@@ -528,6 +564,17 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     }
     if (!righe.some((r) => r.confezionamentoId)) {
       setError("Seleziona almeno un confezionamento e il numero.");
+      return;
+    }
+    const sopErr = foglioSop01Errore({
+      origine: item?.origine,
+      tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
+      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
+      esitoRicevimento: esitoRicevimento || null,
+      ncNote,
+    });
+    if (sopErr) {
+      setError(sopErr);
       return;
     }
     if (testMode) {
@@ -562,7 +609,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     applyItem(savedRes.item);
     if (!foglioId) {
       router.replace(
-        `/app/produzione/foglio-ingresso-mp/nuovo?id=${savedRes.item.id}`
+        `${basePath}/nuovo?id=${savedRes.item.id}`
       );
     }
     const res = await generaLottoIngressoMpAction(savedRes.item.id);
@@ -1140,6 +1187,58 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
             ))}
           </SelectMenu>
         </label>
+        {item?.origine !== "inventario_magazzino" ? (
+          <>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold">Temp. area ventilata (°C)</span>
+              <input
+                disabled={locked}
+                inputMode="decimal"
+                value={tempArea}
+                onChange={(e) => setTempArea(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold">FIFO (ore)</span>
+              <select
+                disabled={locked}
+                value={fifoOre}
+                onChange={(e) => setFifoOre(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+              >
+                <option value="">Seleziona</option>
+                <option value="48">48 ore</option>
+                <option value="72">72 ore</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className="mb-1 block font-semibold">Esito ricevimento SOP-01</span>
+              <select
+                disabled={locked}
+                value={esitoRicevimento}
+                onChange={(e) => setEsitoRicevimento(e.target.value)}
+                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+              >
+                <option value="">Seleziona</option>
+                <option value="conforme">Conforme</option>
+                <option value="non_conforme">Non conforme</option>
+              </select>
+            </label>
+            {esitoRicevimento === "non_conforme" ? (
+              <label className="sm:col-span-2 text-sm">
+                <span className="mb-1 block font-semibold">Note non conformità</span>
+                <textarea
+                  disabled={locked}
+                  value={ncNote}
+                  onChange={(e) => setNcNote(e.target.value)}
+                  rows={2}
+                  className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                />
+              </label>
+            ) : null}
+          </>
+        ) : null}
         <label className="sm:col-span-2 text-sm">
           <span className="mb-1 block font-medium">Note</span>
           <textarea

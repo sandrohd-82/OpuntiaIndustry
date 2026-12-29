@@ -148,6 +148,10 @@ export type FoglioIngressoMp = {
   confirmedAt: string | null;
   closedAt: string | null;
   note: string;
+  tempAreaVentilataC: number | null;
+  fifoOre: 48 | 72 | null;
+  esitoRicevimento: "conforme" | "non_conforme" | null;
+  ncNote: string;
   gruppoLettera: string | null;
   confezioni: ConfezioneRiga[];
   unita: IngressoMpUnita[];
@@ -196,6 +200,19 @@ export const foglioIngressoSaveSchema = z.object({
   scaricoMezzo: z.string().trim().min(1).max(80).default("muletto"),
   operatoreMulettoId: z.string().uuid().nullable().optional(),
   note: z.string().trim().max(2000).optional().default(""),
+  tempAreaVentilataC: z.preprocess(
+    (v) => (v === "" || v === undefined || v === null ? null : Number(v)),
+    z.number().finite().nullable().optional()
+  ),
+  fifoOre: z.preprocess(
+    (v) => (v === "" || v === undefined || v === null ? null : Number(v)),
+    z.union([z.literal(48), z.literal(72)]).nullable().optional()
+  ),
+  esitoRicevimento: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? null : v),
+    z.enum(["conforme", "non_conforme"]).nullable().optional()
+  ),
+  ncNote: z.string().trim().max(2000).optional().default(""),
   confezioni: z
     .array(confezioneRigaSchema)
     .min(1, "Aggiungi almeno un confezionamento"),

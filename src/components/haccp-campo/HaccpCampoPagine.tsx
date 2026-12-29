@@ -6,7 +6,7 @@ import { azzeraHaccpCampoTestAction } from "@/app/actions/haccp-campo";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import { HACCP_CAMPO_MODALITA_TEST } from "@/lib/haccp-campo/ambiente";
 import { etichettaQuandoRegistrazione } from "@/lib/haccp-campo/lotti";
-import { HACCP_CAMPO_REGISTRI, HACCP_CAMPO_SOP } from "@/lib/haccp-campo/tipi";
+import { HACCP_CAMPO_REGISTRI_OPERATIVI, HACCP_CAMPO_SOP } from "@/lib/haccp-campo/tipi";
 
 export function HaccpRegistraMenu() {
   return (
@@ -16,7 +16,7 @@ export function HaccpRegistraMenu() {
         Ogni salvataggio va subito sul database ed è visibile agli altri dispositivi.
       </p>
       <div className="space-y-2">
-        {HACCP_CAMPO_REGISTRI.map((reg) => (
+        {HACCP_CAMPO_REGISTRI_OPERATIVI.map((reg) => (
           <Link
             key={reg.tipo}
             href={`/haccp/r/${reg.tipo}`}

@@ -1,4 +1,4 @@
-import { HACCP_CAMPO_REGISTRI } from "@/lib/haccp-campo/tipi";
+import { HACCP_CAMPO_REGISTRI_OPERATIVI } from "@/lib/haccp-campo/tipi";
 
 export type AppMobileFoglia = {
   slug: string;
@@ -28,9 +28,30 @@ export const APP_MOBILE_AREE_PRONTE: readonly AppMobileRamo[] = [
     label: "Produzione",
     children: [
       {
+        slug: "foglio-ingresso-mp",
+        label: "Foglio Ingresso MP",
+        children: [
+          {
+            slug: "nuovo",
+            label: "Nuovo",
+            href: "/haccp/foglio-ingresso-mp/nuovo",
+          },
+          {
+            slug: "aperti",
+            label: "Aperti",
+            href: "/haccp/foglio-ingresso-mp/aperti",
+          },
+          {
+            slug: "storico",
+            label: "Storico",
+            href: "/haccp/foglio-ingresso-mp/storico",
+          },
+        ],
+      },
+      {
         slug: "controlli-haccp",
         label: "Controlli e HACCP",
-        children: HACCP_CAMPO_REGISTRI.map((registro) => ({
+        children: HACCP_CAMPO_REGISTRI_OPERATIVI.map((registro) => ({
           slug: registro.tipo,
           label: registro.titolo,
           href: `/haccp/r/${registro.tipo}`,

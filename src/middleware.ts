@@ -4,6 +4,7 @@ import { TWO_FA_SESSION_COOKIE } from "@/lib/auth/constants";
 import { isHaccpCampoPath, safePostLoginRedirect } from "@/lib/auth/redirect-sicuro";
 import { APP_MOBILE_HOME, isSmartphoneUserAgent } from "@/lib/app-mobile/dispositivo";
 import { mappaChatDesktopSuApp } from "@/lib/chat/percorsi";
+import { mappaFoglioIngressoDesktopSuApp } from "@/lib/produzione/foglio-ingresso-percorsi";
 import {
   cercaLinkOspite,
   COOKIE_OSPITE_COMMERCIALISTA,
@@ -71,10 +72,12 @@ async function instrada(request: NextRequest) {
   if (smartphone && (isAppArea || pathname === "/")) {
     const url = request.nextUrl.clone();
     const chatApp = mappaChatDesktopSuApp(pathname);
-    url.pathname = user ? (chatApp ?? APP_MOBILE_HOME) : "/login";
-    url.search = "";
+    const foglioApp = mappaFoglioIngressoDesktopSuApp(pathname);
+    const destinazione = chatApp ?? foglioApp ?? APP_MOBILE_HOME;
+    url.pathname = user ? destinazione : "/login";
+    url.search = user && foglioApp ? request.nextUrl.search : "";
     if (!user) {
-      url.searchParams.set("redirect", chatApp ?? APP_MOBILE_HOME);
+      url.searchParams.set("redirect", destinazione);
     }
     return copySessionCookies(supabaseResponse, NextResponse.redirect(url));
   }

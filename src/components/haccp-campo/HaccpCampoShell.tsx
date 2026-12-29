@@ -96,6 +96,7 @@ function ShellInner({
     pathname.startsWith("/haccp/chat/argomento/");
   const titolo = useMemo(() => {
     if (pathname.startsWith("/haccp/r/")) return "Registro";
+    if (pathname.startsWith("/haccp/foglio-ingresso-mp")) return "Foglio Ingresso MP";
     if (pathname.startsWith("/haccp/storico")) return "Storico";
     if (pathname.startsWith("/haccp/altro") || pathname.startsWith("/haccp/sop")) return "Altro";
     if (pathname.startsWith("/haccp/chat")) return "Chat";
@@ -222,7 +223,9 @@ function ShellInner({
       {canChat ? <AppMobileChatPush /> : null}
 
       <main
-        className={`mx-auto max-w-lg ${
+        className={`mx-auto ${
+          pathname.startsWith("/haccp/foglio-ingresso-mp") ? "max-w-3xl" : "max-w-lg"
+        } ${
           chatAperta
             ? "px-2 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-2"
             : "px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-4"

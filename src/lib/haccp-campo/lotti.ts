@@ -114,11 +114,16 @@ function lottoIn(codice: string, lotti: string | string[]): boolean {
 
 export function giacenzaMagazzino(
   rows: HaccpCampoRegistrazione[],
-  lottoMag: string | string[]
+  lottoMag: string | string[],
+  ingressoKgUfficiale?: number
 ): { ingressoKg: number; usatoKg: number; residuoKg: number } {
-  const ingressoKg = rows
+  const daRicevimento = rows
     .filter((r) => r.tipo === "ricevimento" && lottoIn(r.lotto, lottoMag))
     .reduce((acc, r) => acc + num(r.payload.pesoNetto), 0);
+  const ingressoKg =
+    ingressoKgUfficiale != null && Number.isFinite(ingressoKgUfficiale) && ingressoKgUfficiale > 0
+      ? ingressoKgUfficiale
+      : daRicevimento;
   const usatoKg = rows
     .filter((r) => r.tipo === "lavaggio_taglio" && lottoIn(r.lottoOrigine, lottoMag))
     .reduce((acc, r) => acc + num(r.payload.pesoPrelevatoKg), 0);

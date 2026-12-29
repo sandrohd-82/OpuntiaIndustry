@@ -27,6 +27,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
 - Da smartphone l’app ufficiale è `/haccp`, con menu delle sole aree pronte in `src/lib/app-mobile/aree-pronte.ts`.
+- Nell’app: Produzione → Foglio Ingresso MP e Produzione → Controlli e HACCP con i registri restanti (SOP-02 e seguenti). Gli stessi registri sono visibili anche da desktop.
 - Chat nell’app: `/haccp/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
 - Firebase progetto `opuntiaindustry`: app Android `com.opuntiaindustry.haccpcampo`, Cloud Messaging V1 abilitato. `google-services.json` resta locale (gitignored) e serve a ricompilare l’APK. Per inviare le notifiche Android ad app chiusa, Vercel deve avere `FIREBASE_SERVICE_ACCOUNT_JSON`. iPhone: icona Home + permesso notifiche (Web Push).
 
@@ -47,11 +48,13 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | App ufficiale smartphone | A | HACCP Campo diventa Opuntia Industry; da telefono menu hamburger solo Produzione → Controlli e HACCP → registri; desktop `/app` invariato | `d6f71346fc2f` |
 | Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | `71307efba2a1` |
 | APK Chat Firebase | A | APK 1.1.1 con FCM; reinstallare da `/haccp-campo/HaccpCampo.apk` | `08d66a1809f3` |
+| Ricevimento unificato sul Foglio Ingresso MP | A | SOP-01 (temperatura, FIFO, esito) sta sul Foglio Ingresso MP. Il registro HACCP Ricevimento esce dai menu di lavoro; lo storico RIC resta. App e desktop mostrano foglio + registri HACCP restanti | da commit |
 
 ### Regole già in vigore
 
-- Ricevimento: Codice MP ufficiale, oppure `LM-` se il magazzino lo ha identificato.
-- Crea lotto dal telefono: foglio ingresso MP ufficiale, senza accettare giacenza e senza creare `LM-`.
+- Ricevimento: solo Produzione → Foglio Ingresso MP, con temperatura area ventilata, FIFO 48/72 ed esito. Codice MP ufficiale, oppure `LM-` se il magazzino lo ha identificato.
+- Il registro HACCP SOP-01 e «Crea nuovo lotto» non sono più il documento di carico. Lo storico RIC resta leggibile.
+- Lavaggio e produzione partono dal Foglio Ingresso MP conforme, non dal registro RIC.
 - Produzione: articoli ufficiali `prodotti_propri`; anteprima e generazione `L-GG.MM.AA/targaProdotto/targaFornitore/CodiceMP-progressivo`.
 - Triturazione e unione: usano quel `L-`. L’unione genera un nuovo `L-` dal primo lotto.
 - Campionamento: 100 g ogni 50 kg sul lotto `L-`.
@@ -68,7 +71,7 @@ Scelta del 29/12/2026: **A**. L’area resta in test. Non azzerare e non imposta
 
 ## Collaudo utile
 
-1. Ricevimento: crea o seleziona un lotto ufficiale e salva.
+1. Foglio Ingresso MP: compila temperatura, FIFO ed esito, genera il Codice MP e chiudi.
 2. Lavaggio e produzione su quel lotto; in produzione deve comparire l’anteprima `L-`.
 3. Triturazione sul `L-`.
 4. Campionamento, referto e quarantena sullo stesso `L-`.
@@ -92,5 +95,8 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261229100000_haccp_campo_spedizioni.sql`
 - `supabase/migrations/20261229110000_haccp_campo_sanificazioni_pnc.sql`
 - `supabase/migrations/20261229120000_chat_fcm_tokens_iso.sql`
+- `supabase/migrations/20261229130000_foglio_ingresso_sop01.sql`
 - `src/app/haccp/chat/`
+- `src/app/haccp/foglio-ingresso-mp/`
 - `src/components/app-mobile/`
+- `src/components/produzione/FoglioIngressoMpForm.tsx`

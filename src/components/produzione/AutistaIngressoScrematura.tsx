@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { FaMagnifyingGlass } from "react-icons/fa6";
+import {
+  createAutistaIngressoAction,
+  listContattiIngressoRubricaAction,
+  listMansioniIngressoRubricaAction,
+} from "@/app/actions/produzione-ingresso-mp";
 import {
   listRubricaContattiAction,
   listRubricaMansioniAction,
@@ -39,7 +45,13 @@ export function AutistaIngressoScrematura({
   onError,
   onCreated,
 }: Props) {
+  const pathname = usePathname();
+  const appMobile = pathname.startsWith("/haccp");
   const [mansioni, setMansioni] = useState<RubricaMansione[]>([]);
+  const [nuovoNome, setNuovoNome] = useState("");
+  const [nuovoCognome, setNuovoCognome] = useState("");
+  const [nuovoTelefono, setNuovoTelefono] = useState("");
+  const [salvandoAutista, setSalvandoAutista] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [contatti, setContatti] = useState<RubricaContatto[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -56,7 +68,10 @@ export function AutistaIngressoScrematura({
   }, [query]);
 
   useEffect(() => {
-    void listRubricaMansioniAction().then((res) => {
+    void (appMobile
+      ? listMansioniIngressoRubricaAction()
+      : listRubricaMansioniAction()
+    ).then((res) => {
       if (!res.success) {
         onError?.(res.error);
         setMansioniReady(true);
@@ -68,19 +83,25 @@ export function AutistaIngressoScrematura({
       setMansioniReady(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [appMobile]);
 
   useEffect(() => {
     if (!mansioniReady) return;
     let cancelled = false;
     setFetching(true);
-    void listRubricaContattiAction({
-      query: debouncedQuery,
-      mansioneId: filtro || null,
-      skipScope: true,
-      preferAziendaTipo: defaultAziendaId ? defaultAziendaTipo : undefined,
-      preferAziendaId: defaultAziendaId || null,
-    }).then((res) => {
+    void (appMobile
+      ? listContattiIngressoRubricaAction({
+          query: debouncedQuery,
+          mansioneId: filtro || null,
+        })
+      : listRubricaContattiAction({
+          query: debouncedQuery,
+          mansioneId: filtro || null,
+          skipScope: true,
+          preferAziendaTipo: defaultAziendaId ? defaultAziendaTipo : undefined,
+          preferAziendaId: defaultAziendaId || null,
+        })
+    ).then((res) => {
       if (cancelled) return;
       setFetching(false);
       if (!res.success) {
@@ -99,6 +120,7 @@ export function AutistaIngressoScrematura({
     onError,
     defaultAziendaId,
     defaultAziendaTipo,
+    appMobile,
   ]);
 
   const loading = fetching || query !== debouncedQuery;
@@ -223,7 +245,95 @@ export function AutistaIngressoScrematura({
         </button>
       ) : null}
 
-      {showRubrica ? (
+      {showRubrica && appMobile ? (
+        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-white p-3">
+          <p className="text-sm font-semibold">Nuovo autista</p>
+          <input
+            value={nuovoNome}
+            onChange={(e) => setNuovoNome(e.target.value)}
+            placeholder="Nome"
+            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+          />
+          <input
+            value={nuovoCognome}
+            onChange={(e) => setNuovoCognome(e.target.value)}
+            placeholder="Cognome"
+            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+          />
+          <input
+            value={nuovoTelefono}
+            onChange={(e) => setNuovoTelefono(e.target.value)}
+            placeholder="Telefono"
+            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={salvandoAutista || !defaultAziendaId}
+              onClick={() => {
+                if (testMode) {
+                  onTestNotice?.("In modalità test l’autista non viene salvato.");
+                  setShowRubrica(false);
+                  return;
+                }
+                setSalvandoAutista(true);
+                void createAutistaIngressoAction({
+                  nome: nuovoNome,
+                  cognome: nuovoCognome,
+                  telefono: nuovoTelefono,
+                  fornitoreId: defaultAziendaId,
+                  fornitoreLabel: defaultAziendaLabel,
+                }).then((res) => {
+                  setSalvandoAutista(false);
+                  if (!res.success) {
+                    onError?.(res.error);
+                    return;
+                  }
+                  const created = {
+                    id: res.id,
+                    nome: nuovoNome,
+                    cognome: nuovoCognome,
+                    telefono: nuovoTelefono,
+                    email: "",
+                    rapporto: "referente",
+                    aziendaTipo: "fornitore",
+                    aziendaId: defaultAziendaId,
+                    aziendaLabel: defaultAziendaLabel,
+                    mansioneId: filtro || null,
+                    mansione: "Autista",
+                    note: "",
+                    indirizzo: "",
+                    cap: "",
+                    citta: "",
+                    provincia: "",
+                  } as RubricaContatto;
+                  setContatti((cur) =>
+                    cur.some((c) => c.id === created.id) ? cur : [...cur, created]
+                  );
+                  onCreated?.(created);
+                  onChange(created.id, created);
+                  setShowRubrica(false);
+                  setNuovoNome("");
+                  setNuovoCognome("");
+                  setNuovoTelefono("");
+                });
+              }}
+              className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm text-white"
+            >
+              Salva autista
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRubrica(false)}
+              className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+            >
+              Annulla
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showRubrica && !appMobile ? (
         <RubricaContattoFormModal
           elevated
           testMode={testMode}
@@ -238,7 +348,10 @@ export function AutistaIngressoScrematura({
               cur.some((c) => c.id === item.id) ? cur : [...cur, item]
             );
             if (item.mansioneId && !mansioni.some((m) => m.id === item.mansioneId)) {
-              void listRubricaMansioniAction().then((res) => {
+              void (appMobile
+                ? listMansioniIngressoRubricaAction()
+                : listRubricaMansioniAction()
+              ).then((res) => {
                 if (res.success) setMansioni(res.items);
               });
             }

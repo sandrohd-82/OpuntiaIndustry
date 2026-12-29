@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { listFogliIngressoMpAction } from "@/app/actions/produzione-ingresso-mp";
 import { IngressoMpLottoPrintModal } from "@/components/produzione/IngressoMpLottoPrintModal";
@@ -10,6 +11,7 @@ import {
   type FoglioIngressoMp,
 } from "@/lib/produzione/fogli-ingresso-mp";
 import { PageLoading } from "@/components/ui/BusyIndicator";
+import { foglioIngressoBase } from "@/lib/produzione/foglio-ingresso-percorsi";
 
 type Props = {
   storico?: boolean;
@@ -28,6 +30,8 @@ function formatArrivo(iso: string): string {
 }
 
 export function FogliIngressoMpBoard({ storico = false }: Props) {
+  const pathname = usePathname();
+  const basePath = foglioIngressoBase(pathname);
   const [items, setItems] = useState<FoglioIngressoMp[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -118,7 +122,7 @@ export function FogliIngressoMpBoard({ storico = false }: Props) {
                   <td className="px-4 py-3">{formatArrivo(f.arrivatoAt)}</td>
                   <td className="px-4 py-3 text-right">
                     <Link
-                      href={`/app/produzione/foglio-ingresso-mp/nuovo?id=${f.id}`}
+                      href={`${basePath}/nuovo?id=${f.id}`}
                       className="text-[var(--primary)] underline"
                     >
                       Apri

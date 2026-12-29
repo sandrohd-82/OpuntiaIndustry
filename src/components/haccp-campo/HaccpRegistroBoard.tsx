@@ -6,7 +6,6 @@ import {
   salvaHaccpCampoAction,
   archiviaHaccpCampoAction,
 } from "@/app/actions/haccp-campo";
-import { HaccpCreaLottoModal } from "@/components/haccp-campo/HaccpCreaLottoModal";
 import { useHaccpCampo } from "@/components/haccp-campo/HaccpCampoProvider";
 import {
   etichettaQuandoRegistrazione,
@@ -66,7 +65,6 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
     catalogo,
     sop01,
     lottiUfficiali,
-    confezionamenti,
     prodotti,
     clienti,
     registrazioni,
@@ -82,25 +80,18 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const [ncNote, setNcNote] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [creaLottoAperto, setCreaLottoAperto] = useState(false);
   const [lottoLAnteprima, setLottoLAnteprima] = useState("");
 
   const lottiMagazzino = useMemo(
     () =>
-      registrazioni
-        .filter((r) => r.tipo === "ricevimento")
-        .filter((r) => Boolean(trovaLottoUfficiale(lottiUfficiali, r.lotto)))
-        .map((r) => {
-          const ufficiale = trovaLottoUfficiale(lottiUfficiali, r.lotto);
-          const collegati = ufficiale
-            ? codiciLottoCollegati(lottiUfficiali, ufficiale.codice)
-            : [r.lotto];
-          const codice = ufficiale?.tipo === "lm" ? ufficiale.codice : r.lotto;
-          return {
-            value: r.lotto,
-            label: `${codice} · residuo ${giacenzaMagazzino(registrazioni, collegati).residuoKg} kg`,
-          };
-        }),
+      lottiUfficiali.lotti.map((ufficiale) => {
+        const collegati = codiciLottoCollegati(lottiUfficiali, ufficiale.codice);
+        const codice = ufficiale.tipo === "lm" ? ufficiale.codice : ufficiale.codiceMp || ufficiale.codice;
+        return {
+          value: ufficiale.codice,
+          label: `${codice} · residuo ${giacenzaMagazzino(registrazioni, collegati, ufficiale.quantita).residuoKg} kg`,
+        };
+      }),
     [lottiUfficiali, registrazioni]
   );
   const lottiProduzione = useMemo(
@@ -219,7 +210,13 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
   const lista = registrazioni.filter((r) => r.tipo === tipo);
   const lottoMag = String(values.lottoMagOrigine ?? "");
   const collegatiLav = lottoMag ? codiciLottoCollegati(lottiUfficiali, lottoMag) : [];
-  const giac = lottoMag ? giacenzaMagazzino(registrazioni, collegatiLav) : null;
+  const giac = lottoMag
+    ? giacenzaMagazzino(
+        registrazioni,
+        collegatiLav,
+        trovaLottoUfficiale(lottiUfficiali, lottoMag)?.quantita
+      )
+    : null;
   const semi = lottoMag ? semilavoratoDisponibile(registrazioni, collegatiLav) : null;
   const lottoRicevimento = trovaLottoUfficiale(
     lottiUfficiali,
@@ -362,19 +359,10 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         </p>
       ) : null}
 
-      {tipo === "ricevimento" ? (
-        <button
-          type="button"
-          onClick={() => setCreaLottoAperto(true)}
-          className="w-full rounded-2xl bg-white py-3 text-sm font-extrabold text-[#1b4332] shadow-sm"
-        >
-          Crea nuovo lotto
-        </button>
-      ) : null}
       {(tipo === "lavaggio_taglio" || tipo === "produzione") && lottiMagazzino.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
-          Nessun lotto ufficiale già ricevuto. Completa prima il ricevimento del Codice MP
-          oppure del lotto LM- identificato in magazzino.
+          Nessun lotto ufficiale con Foglio Ingresso MP conforme. Completa prima il foglio
+          con temperatura, FIFO ed esito, oppure il lotto LM- identificato in magazzino.
         </p>
       ) : null}
       {tipo === "produzione" && prodotti.prodotti.length === 0 ? (
@@ -577,28 +565,6 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
           {pending ? "Salvataggio…" : "Salva registrazione ufficiale"}
         </button>
       </form>
-
-      {creaLottoAperto ? (
-        <HaccpCreaLottoModal
-          sop01={sop01}
-          confezionamenti={confezionamenti}
-          onClose={() => setCreaLottoAperto(false)}
-          onCreated={async (lotto) => {
-            setCreaLottoAperto(false);
-            await refresh();
-            setValues((prev) => ({
-              ...prev,
-              lottoUfficiale: lotto.lottoCodice,
-              fornitoreId: lotto.fornitoreId,
-              codMp: lotto.materiaPrimaId,
-              ddt: lotto.ddt,
-              pesoNetto: String(lotto.quantita),
-              numeroBins: String(lotto.bins),
-            }));
-            setMessage(`Creato il lotto ${lotto.lottoCodice}. Completa il ricevimento.`);
-          }}
-        />
-      ) : null}
 
       <section className="space-y-2">
         <h3 className="text-sm font-extrabold">Storico del registro</h3>

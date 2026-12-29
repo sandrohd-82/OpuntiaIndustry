@@ -3,6 +3,10 @@
 import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { requireAnyAreaAccess, requireAreaAccess } from "@/lib/areas/guard";
+import { requireFoglioIngressoMpAccess } from "@/lib/produzione/foglio-ingresso-accesso";
+import { foglioSop01Errore } from "@/lib/produzione/foglio-ingresso-sop01";
+import { CONTATTO_SELECT, mapContatto } from "@/lib/rubrica/anagrafica-comune";
+import type { RubricaContatto, RubricaMansione } from "@/lib/rubrica/types";
 import { nextSequentialCodiceTarga } from "@/lib/amministrazione/codice-targa";
 import {
   composeLottoIngressoMp,
@@ -70,6 +74,10 @@ type FoglioRow = {
   note: string;
   gruppo_lettera?: string | null;
   created_at: string;
+  temp_area_ventilata_c?: number | string | null;
+  fifo_ore?: number | null;
+  esito_ricevimento?: string | null;
+  nc_note?: string | null;
 };
 
 function mapFoglio(
@@ -133,6 +141,19 @@ function mapFoglio(
     confirmedAt: r.confirmed_at,
     closedAt: r.closed_at,
     note: r.note ?? "",
+    tempAreaVentilataC:
+      r.temp_area_ventilata_c == null || r.temp_area_ventilata_c === ""
+        ? null
+        : Number(r.temp_area_ventilata_c),
+    fifoOre:
+      Number(r.fifo_ore) === 48 || Number(r.fifo_ore) === 72
+        ? (Number(r.fifo_ore) as 48 | 72)
+        : null,
+    esitoRicevimento:
+      r.esito_ricevimento === "conforme" || r.esito_ricevimento === "non_conforme"
+        ? r.esito_ricevimento
+        : null,
+    ncNote: r.nc_note ?? "",
     gruppoLettera: r.gruppo_lettera ?? null,
     confezioni: extra.confezioni,
     unita: extra.unita,
@@ -344,7 +365,7 @@ export async function listConfezionamentiMpAction(): Promise<
   | { success: true; items: ConfezionamentoMp[] }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("produzione_confezionamenti_mp")
@@ -386,7 +407,7 @@ export async function listFornitoriIngressoAction(): Promise<
     }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("fornitori")
@@ -419,7 +440,7 @@ export async function listMateriePrimeIngressoAction(): Promise<
     }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("materie_prime")
@@ -448,7 +469,7 @@ export async function listAutistiIngressoAction(
   | { success: true; items: Array<{ id: string; label: string }> }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   if (!fornitoreId) return { success: true, items: [] };
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -467,10 +488,82 @@ export async function listAutistiIngressoAction(
   };
 }
 
+export async function listOperatoriIngressoAction(): Promise<
+  | { success: true; items: Array<{ id: string; nome: string; cognome: string }> }
+  | { success: false; error: string }
+> {
+  await requireFoglioIngressoMpAccess();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("organigramma_persone")
+    .select("id, nome, cognome")
+    .is("deleted_at", null)
+    .order("cognome", { ascending: true });
+  if (error) return { success: false, error: error.message };
+  return {
+    success: true,
+    items: (data ?? []) as Array<{ id: string; nome: string; cognome: string }>,
+  };
+}
+
+export async function listMansioniIngressoRubricaAction(): Promise<
+  { success: true; items: RubricaMansione[] } | { success: false; error: string }
+> {
+  await requireFoglioIngressoMpAccess();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("rubrica_mansioni")
+    .select("id, codice, nome, documento_stato, versione")
+    .is("deleted_at", null)
+    .order("nome", { ascending: true });
+  if (error) return { success: false, error: error.message };
+  return {
+    success: true,
+    items: ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({
+      id: String(r.id),
+      codice: String(r.codice ?? ""),
+      nome: String(r.nome ?? ""),
+      documentoStato: r.documento_stato === "bozza" ? "bozza" : "approvato",
+      versione: Number(r.versione ?? 1),
+    })),
+  };
+}
+
+export async function listContattiIngressoRubricaAction(input?: {
+  query?: string;
+  mansioneId?: string | null;
+}): Promise<
+  { success: true; items: RubricaContatto[] } | { success: false; error: string }
+> {
+  await requireFoglioIngressoMpAccess();
+  const supabase = await createClient();
+  let q = supabase
+    .from("rubrica_contatti")
+    .select(CONTATTO_SELECT)
+    .is("deleted_at", null);
+  if (input?.mansioneId) q = q.eq("mansione_id", input.mansioneId);
+  q = q
+    .order("cognome", { ascending: true })
+    .order("nome", { ascending: true })
+    .limit(500);
+  const query = input?.query?.trim();
+  if (query) {
+    q = q.or(
+      `nome.ilike.%${query}%,cognome.ilike.%${query}%,email.ilike.%${query}%,telefono.ilike.%${query}%,azienda_label.ilike.%${query}%,mansione.ilike.%${query}%`
+    );
+  }
+  const { data, error } = await q;
+  if (error) return { success: false, error: error.message };
+  return {
+    success: true,
+    items: (data ?? []).map((r) => mapContatto(r as Record<string, unknown>)),
+  };
+}
+
 export async function listMezziIngressoAction(): Promise<
   { success: true; items: MezzoIngresso[] } | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("produzione_mezzi")
@@ -524,7 +617,7 @@ export async function listFogliIngressoMpAction(filtro: {
 }): Promise<
   { success: true; items: FoglioIngressoMp[] } | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   let q = supabase
     .from("produzione_fogli_ingresso_mp")
@@ -546,7 +639,7 @@ export async function getFoglioIngressoMpAction(
 ): Promise<
   { success: true; item: FoglioIngressoMp } | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("produzione_fogli_ingresso_mp")
@@ -656,7 +749,7 @@ async function queryCodiciMpLavorata(): Promise<
 export async function listCodiciMpLavorataAction(): Promise<
   Awaited<ReturnType<typeof queryCodiciMpLavorata>>
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   return queryCodiciMpLavorata();
 }
 
@@ -678,7 +771,7 @@ export async function createFornitoreRapidoIngressoAction(raw: unknown): Promise
     }
   | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const parsed = nuovoFornitoreRapidoSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -761,7 +854,7 @@ export async function createFornitoreRapidoIngressoAction(raw: unknown): Promise
 export async function createMezzoIngressoAction(raw: unknown): Promise<
   { success: true; item: MezzoIngresso } | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const parsed = nuovoMezzoSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -808,7 +901,7 @@ export async function createAutistaIngressoAction(raw: unknown): Promise<
   | { success: true; id: string; label: string }
   | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const parsed = nuovoAutistaSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -889,7 +982,7 @@ async function replaceConfezioni(
 export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
   { success: true; item: FoglioIngressoMp } | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const parsed = foglioIngressoSaveSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -939,6 +1032,10 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
     scarico_mezzo: v.scaricoMezzo,
     operatore_muletto_id: v.operatoreMulettoId ?? null,
     note: v.note,
+    temp_area_ventilata_c: v.tempAreaVentilataC ?? null,
+    fifo_ore: v.fifoOre ?? null,
+    esito_ricevimento: v.esitoRicevimento ?? null,
+    nc_note: v.ncNote ?? "",
     updated_by: auth.userId,
   };
 
@@ -1342,7 +1439,7 @@ export async function generaLottoIngressoMpAction(
   | { success: true; lottoCodice: string; item: FoglioIngressoMp }
   | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data: row, error } = await supabase
     .from("produzione_fogli_ingresso_mp")
@@ -1357,6 +1454,17 @@ export async function generaLottoIngressoMpAction(
   if (foglio.documento_stato === "chiuso") {
     return { success: false, error: "Foglio chiuso." };
   }
+  const sop01 = foglioSop01Errore({
+    origine: foglio.origine,
+    tempAreaVentilataC:
+      foglio.temp_area_ventilata_c == null
+        ? null
+        : Number(foglio.temp_area_ventilata_c),
+    fifoOre: foglio.fifo_ore ?? null,
+    esitoRicevimento: foglio.esito_ricevimento ?? null,
+    ncNote: foglio.nc_note ?? "",
+  });
+  if (sop01) return { success: false, error: sop01 };
   if (foglio.lotto_codice) {
     const units = await ensureUnitaIngressoMp(
       supabase,
@@ -1486,18 +1594,30 @@ async function aggiornaMedieConfezioni(
 export async function chiudiFoglioIngressoMpAction(
   foglioId: string
 ): Promise<{ success: true } | { success: false; error: string }> {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data } = await supabase
     .from("produzione_fogli_ingresso_mp")
-    .select("lotto_codice, documento_stato, versione")
+    .select(
+      "lotto_codice, documento_stato, versione, origine, temp_area_ventilata_c, fifo_ore, esito_ricevimento, nc_note"
+    )
     .eq("id", foglioId)
     .is("deleted_at", null)
     .maybeSingle();
   if (!data) return { success: false, error: "Foglio non trovato." };
-  if (!(data as { lotto_codice: string | null }).lotto_codice) {
+  const row = data as FoglioRow;
+  if (!row.lotto_codice) {
     return { success: false, error: "Genera prima il codice lotto." };
   }
+  const sop01 = foglioSop01Errore({
+    origine: row.origine,
+    tempAreaVentilataC:
+      row.temp_area_ventilata_c == null ? null : Number(row.temp_area_ventilata_c),
+    fifoOre: row.fifo_ore ?? null,
+    esitoRicevimento: row.esito_ricevimento ?? null,
+    ncNote: row.nc_note ?? "",
+  });
+  if (sop01) return { success: false, error: sop01 };
   const { error } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .update({
@@ -1527,7 +1647,7 @@ export async function uploadIngressoMpFileAction(
   | { success: true; path: string; fileName: string; url: string }
   | { success: false; error: string }
 > {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const file = formData.get("file");
   const kind = String(formData.get("kind") ?? "ddt");
   const ownerId = String(formData.get("ownerId") ?? "");
@@ -1571,7 +1691,7 @@ export async function attachDdtFoglioAction(input: {
   path: string;
   fileName: string;
 }): Promise<{ success: true } | { success: false; error: string }> {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { error } = await supabase
     .from("produzione_fogli_ingresso_mp")
@@ -1591,7 +1711,7 @@ export async function attachCaricoFotoFoglioAction(input: {
   path: string;
   fileName: string;
 }): Promise<{ success: true } | { success: false; error: string }> {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   if (input.lato !== "destro" && input.lato !== "sinistro") {
     return { success: false, error: "Lato foto carico non valido." };
   }
@@ -1633,7 +1753,7 @@ export async function attachMezzoFotoAction(input: {
   path: string;
   fileName: string;
 }): Promise<{ success: true } | { success: false; error: string }> {
-  const { auth } = await requireAreaAccess("produzione");
+  const { auth } = await requireFoglioIngressoMpAccess();
   if (!MEZZO_FOTO_KINDS.includes(input.kind)) {
     return { success: false, error: "Tipo foto non valido." };
   }
@@ -1655,7 +1775,7 @@ export async function signedIngressoMpUrlAction(
 ): Promise<
   { success: true; url: string } | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data, error } = await supabase.storage
     .from(BUCKET)
@@ -1686,7 +1806,7 @@ export async function peekIngressoMpLetteraAction(): Promise<
   | { success: true; lettera: string; prossimoNumero: number }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const [{ data, error }, { data: nextHex }] = await Promise.all([
     supabase.rpc("peek_ingresso_mp_lettera"),
@@ -1715,7 +1835,7 @@ export async function provaFoglioIngressoMpAction(raw: unknown): Promise<
     }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const parsed = provaFoglioSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -1778,6 +1898,17 @@ export async function provaFoglioIngressoMpAction(raw: unknown): Promise<
     codiceFoglio = row.codice;
     lottoEsistente = row.lotto_codice;
     stato = row.documento_stato;
+  }
+
+  if (generaLotto || chiudi) {
+    const sop01 = foglioSop01Errore({
+      origine: "ingresso",
+      tempAreaVentilataC: v.tempAreaVentilataC ?? null,
+      fifoOre: v.fifoOre ?? null,
+      esitoRicevimento: v.esitoRicevimento ?? null,
+      ncNote: v.ncNote ?? "",
+    });
+    if (sop01) return { success: false, error: sop01 };
   }
 
   let lottoCodice = lottoEsistente;
@@ -1879,7 +2010,7 @@ export async function anteprimaFornitoreRapidoIngressoAction(
     }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const parsed = nuovoFornitoreRapidoSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -1924,7 +2055,7 @@ export async function anteprimaFornitoreRapidoIngressoAction(
 export async function anteprimaMezzoIngressoAction(raw: unknown): Promise<
   { success: true; item: MezzoIngresso } | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const parsed = nuovoMezzoSchema.safeParse(raw);
   if (!parsed.success) {
     return {
@@ -1957,7 +2088,7 @@ export async function anteprimaAutistaIngressoAction(raw: unknown): Promise<
   | { success: true; id: string; label: string }
   | { success: false; error: string }
 > {
-  await requireAreaAccess("produzione");
+  await requireFoglioIngressoMpAccess();
   const parsed = nuovoAutistaSchema.safeParse(raw);
   if (!parsed.success) {
     return {

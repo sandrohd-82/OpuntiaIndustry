@@ -362,6 +362,11 @@ export const HACCP_CAMPO_SOP = [
   { code: "SOP-15", title: "Carico & Spedizioni B2B — CCP5", target: "Imballi, mezzo, sigillo, CoA" },
 ] as const;
 
+/** Registri di lavoro: SOP-01 è sul Foglio Ingresso MP. Lo storico RIC resta leggibile. */
+export const HACCP_CAMPO_REGISTRI_OPERATIVI = HACCP_CAMPO_REGISTRI.filter(
+  (registro) => registro.tipo !== "ricevimento"
+);
+
 export function registroByTipo(tipo: string): HaccpCampoRegistroDef | null {
   return HACCP_CAMPO_REGISTRI.find((r) => r.tipo === tipo) ?? null;
 }

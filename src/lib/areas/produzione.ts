@@ -7,6 +7,7 @@ import {
 import type { ProduzioneArea } from "@/lib/produzione/aree-posti";
 import { abbreviaTitoloRoutine } from "@/lib/produzione/haccp";
 import { nestMacchinari, type ProduzioneMacchinario } from "@/lib/produzione/macchinari";
+import { HACCP_CAMPO_REGISTRI_OPERATIVI } from "@/lib/haccp-campo/tipi";
 
 export type { NavBranch, NavLeaf, NavItem as ProduzioneNavItem } from "@/lib/areas/nav-tree";
 export { isNavBranch };
@@ -194,6 +195,12 @@ export const PRODUZIONE_SECTIONS: readonly NavItem[] = [
           },
         ],
       },
+      ...HACCP_CAMPO_REGISTRI_OPERATIVI.map((registro) => ({
+        slug: registro.tipo,
+        label: registro.titolo,
+        description: `${registro.sop} · ${registro.sottotitolo}`,
+        path: `/app/produzione/controlli-haccp/${registro.tipo}`,
+      })),
     ],
   },
   {

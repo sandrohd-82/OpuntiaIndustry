@@ -348,22 +348,19 @@ async function arricchisciPayloadLavorazione(
       return { error: "Seleziona un lotto ufficiale già ricevuto." };
     }
     const collegati = codiciLottoCollegati(lotti, ufficiale.codice);
-    const ricevimento = esistenti.find(
-      (r) => r.tipo === "ricevimento" && collegati.includes(r.lotto)
-    );
-    if (!ricevimento) {
-      return { error: "Registra prima il ricevimento di questo lotto ufficiale." };
-    }
     if (!ufficiale.codiceMp) {
       return { error: "Manca il Codice MP collegato a questo lotto." };
     }
     const next: Record<string, unknown> = {
       ...payload,
-      lottoMagOrigine: ricevimento.lotto,
+      lottoMagOrigine: ufficiale.codice,
       lottoUfficiale: ufficiale.codice,
       codiceMp: ufficiale.codiceMp,
+      fornitoreId: ufficiale.fornitoreId,
       fornitoreTarga: ufficiale.fornitoreTarga,
+      ddt: ufficiale.ddt,
       lottiCollegati: collegati,
+      quantitaUfficialeKg: ufficiale.quantita,
     };
     if (tipo === "lavaggio_taglio") return { payload: next };
 
@@ -522,9 +519,6 @@ function costruisciRiga(
     const collegati = Array.isArray(payload.lottiCollegati)
       ? (payload.lottiCollegati as unknown[]).map((item) => testo(item)).filter(Boolean)
       : [origine];
-    const ricevimento = esistenti.find(
-      (r) => r.tipo === "ricevimento" && collegati.includes(r.lotto)
-    );
     const lotto = testo(payload.lottoLavorazione);
     const pIn = numero(payload.pesoIngressoKg);
     const pOut = numero(payload.pesoFinitoKg);
@@ -537,8 +531,8 @@ function costruisciRiga(
       payload: {
         ...nextPayload,
         lottoProd: lotto,
-        fornitoreId: ricevimento?.payload.fornitoreId ?? "",
-        ddt: ricevimento?.payload.ddt ?? "",
+        fornitoreId: testo(payload.fornitoreId),
+        ddt: testo(payload.ddt),
         articoloNome:
           testo(payload.articoloNome) || testo(payload.articoloId),
         resaPerc: pIn > 0 ? ((pOut / pIn) * 100).toFixed(1) : "0.0",
@@ -705,7 +699,11 @@ function validaRegole(
     const collegati = Array.isArray(payload.lottiCollegati)
       ? (payload.lottiCollegati as unknown[]).map((item) => testo(item)).filter(Boolean)
       : [lotto];
-    const giac = giacenzaMagazzino(esistenti, collegati);
+    const giac = giacenzaMagazzino(
+      esistenti,
+      collegati,
+      numero(payload.quantitaUfficialeKg)
+    );
     if (numero(payload.pesoPrelevatoKg) > giac.residuoKg) {
       return `Peso superiore alla giacenza residua (${giac.residuoKg} kg).`;
     }
@@ -892,54 +890,11 @@ export async function creaLottoHaccpCampoAction(input: {
     if (!parsed.success) {
       return { success: false, error: parsed.error.issues[0]?.message ?? "Dati lotto non validi." };
     }
-    const { auth } = await requireHaccpCampoAccess();
-    const supabase = await createClient();
-    const { data, error } = await supabase.rpc("haccp_campo_crea_lotto_ingresso_mp", {
-      p_fornitore: parsed.data.fornitoreId,
-      p_materia: parsed.data.materiaPrimaId,
-      p_ddt: parsed.data.ddt,
-      p_quantita: parsed.data.quantita,
-      p_confezionamento: parsed.data.confezionamentoId,
-      p_bins: parsed.data.bins,
-      p_arrivato: parsed.data.arrivato,
-      p_ddt_data: parsed.data.ddtData ?? null,
-      p_note: parsed.data.note ?? "",
-      p_test: HACCP_CAMPO_MODALITA_TEST,
-      p_quantita_tipo: parsed.data.quantitaTipo,
-    });
-    if (error) return { success: false, error: error.message };
-    const corpo = (data ?? {}) as { lotto_codice?: string; codice?: string; id?: string };
-    const lottoCodice = testo(corpo.lotto_codice);
-    const foglioCodice = testo(corpo.codice);
-    if (!lottoCodice) return { success: false, error: "Lotto non creato." };
-
-    await scriviAuditPonte({
-      entityType: "produzione_fogli_ingresso_mp",
-      entityId: testo(corpo.id),
-      action: "create",
-      actorId: auth.userId,
-      summary: `HACCP Campo ha creato il lotto ${lottoCodice}${
-        haccpCampoUfficiale() ? "" : " [TEST]"
-      }`,
-      payload: {
-        lottoCodice,
-        foglioCodice,
-        fornitoreId: parsed.data.fornitoreId,
-        materiaPrimaId: parsed.data.materiaPrimaId,
-        quantitaTipo: parsed.data.quantitaTipo,
-        ufficiale: haccpCampoUfficiale(),
-      },
-    });
-
+    await requireHaccpCampoAccess();
     return {
-      success: true,
-      lottoCodice,
-      foglioCodice,
-      fornitoreId: parsed.data.fornitoreId,
-      materiaPrimaId: parsed.data.materiaPrimaId,
-      ddt: parsed.data.ddt,
-      quantita: parsed.data.quantita,
-      bins: parsed.data.bins,
+      success: false,
+      error:
+        "Il lotto si crea dal Foglio Ingresso MP in Produzione. Il registro HACCP di ricevimento non è più il documento di carico.",
     };
   } catch (error) {
     console.error("[haccp-campo] crea lotto", error);
@@ -1018,6 +973,13 @@ export async function salvaHaccpCampoAction(input: {
     }
     if (!isHaccpCampoTipo(parsed.data.tipo)) {
       return { success: false, error: "Registro sconosciuto." };
+    }
+    if (parsed.data.tipo === "ricevimento") {
+      return {
+        success: false,
+        error:
+          "Il ricevimento si registra in Produzione → Foglio Ingresso MP, con temperatura, FIFO ed esito SOP-01.",
+      };
     }
     const tipo = parsed.data.tipo;
     const registro = registroByTipo(tipo);
