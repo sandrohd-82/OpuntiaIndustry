@@ -157,6 +157,18 @@ export function lottoTrituratoEsiste(
   return rows.some((r) => r.tipo === "triturazione" && r.lotto === codice);
 }
 
+export function lottoPncAmmesso(
+  lotto: string,
+  esistenti: HaccpCampoRegistrazione[],
+  lottiUfficiali: string[]
+): boolean {
+  const codice = lotto.trim();
+  if (!codice) return false;
+  if (codice.startsWith("MAG-") || codice.startsWith("LOT-")) return false;
+  if (isLottoLavorazione(codice) && lottoLavorazioneEsiste(esistenti, codice)) return true;
+  return lottiUfficiali.includes(codice);
+}
+
 export function lottoLavorazioneEsiste(
   rows: HaccpCampoRegistrazione[],
   lotto: string

@@ -26,6 +26,7 @@ import {
 } from "@/lib/haccp-campo/lotti-ufficiali";
 import { etichettaProdottoHaccp, trovaProdottoHaccp } from "@/lib/haccp-campo/prodotti";
 import { etichettaClienteHaccp } from "@/lib/haccp-campo/clienti";
+import { localiPerRegistro } from "@/lib/haccp-campo/catalogo";
 import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
 import {
   etichettaFornitoreSop01,
@@ -150,6 +151,19 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
         })),
     [registrazioni]
   );
+  const lottiPnc = useMemo(() => {
+    const ufficiali = lottiUfficiali.lotti.map((lotto) => ({
+      value: lotto.codice,
+      label: etichettaLottoUfficiale(lotto),
+    }));
+    const visti = new Set(ufficiali.map((lotto) => lotto.value));
+    const lavorazione = lottiProduzioneL.filter((lotto) => {
+      if (visti.has(lotto.value)) return false;
+      visti.add(lotto.value);
+      return true;
+    });
+    return [...lavorazione, ...ufficiali];
+  }, [lottiProduzioneL, lottiUfficiali]);
 
   useEffect(() => {
     if (tipo !== "produzione" && tipo !== "unione_lotti") {
@@ -250,12 +264,14 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
       }));
     }
     if (campo.catalogo) {
-      return catalogo
-        .filter((c) => c.tipo === campo.catalogo)
-        .map((c) => ({
-          value: campo.catalogoValue === "nome" ? c.nome : c.codice,
-          label: c.dettaglio ? `${c.nome} · ${c.dettaglio}` : c.nome,
-        }));
+      const voci =
+        campo.catalogo === "locale" && (tipo === "termoigro" || tipo === "sanificazione")
+          ? localiPerRegistro(catalogo, tipo)
+          : catalogo.filter((c) => c.tipo === campo.catalogo);
+      return voci.map((c) => ({
+        value: campo.catalogoValue === "nome" ? c.nome : c.codice,
+        label: c.dettaglio ? `${c.nome} · ${c.dettaglio}` : c.nome,
+      }));
     }
     if (campo.fromLotti === "ufficiale") {
       return lottiUfficiali.lotti.map((lotto) => ({
@@ -273,6 +289,7 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
       return lottiTrituratiL;
     }
     if (campo.fromLotti === "campionamento") return campionamenti;
+    if (campo.fromLotti === "pnc") return lottiPnc;
     return [];
   }
 
@@ -393,6 +410,16 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
       {tipo === "referto" && campionamenti.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
           Nessun campionamento su lotto L-. Completa prima il prelievo.
+        </p>
+      ) : null}
+      {tipo === "pnc" && lottiPnc.length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun lotto L- o lotto ufficiale di materia prima. I vecchi MAG- e LOT- non si selezionano.
+        </p>
+      ) : null}
+      {tipo === "sanificazione" && localiPerRegistro(catalogo, "sanificazione").length === 0 ? (
+        <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+          Nessun locale nel catalogo ponte.
         </p>
       ) : null}
       {tipo === "campionamento" && lottoCampionamento && prelievi ? (

@@ -6,6 +6,7 @@ import {
   giacenzaMagazzino,
   isLottoLavorazione,
   lottoLavorazioneEsiste,
+  lottoPncAmmesso,
   lottoTrituratoEsiste,
   oraDaIso,
   oraRoma,
@@ -136,5 +137,9 @@ assert.equal(isLottoLavorazione("LOT-25.12.2026/A1T/F1/D.1.A-1"), false);
 assert.equal(lottoLavorazioneEsiste(lavorazioni, lottoL), true);
 assert.equal(lottoTrituratoEsiste(lavorazioni, lottoL), true);
 assert.equal(lottoTrituratoEsiste(lavorazioni, "LOT-25.12.2026/A1T/F1/D.1.A-1"), false);
+assert.equal(lottoPncAmmesso(lottoL, lavorazioni, []), true);
+assert.equal(lottoPncAmmesso("271226A1B2C", lavorazioni, ["271226A1B2C"]), true);
+assert.equal(lottoPncAmmesso("LOT-25.12.2026/A1T/F1/D.1.A-1", lavorazioni, []), false);
+assert.equal(lottoPncAmmesso("MAG-12.11.2026/F2/CLAD/D.88-1", lavorazioni, []), false);
 assert.equal(pesoLottoLavorazione(lavorazioni, lottoL), 76);
 assert.deepEqual(prelieviCampionamento(76), { numPrelievi: 2, grammiTotali: 200 });

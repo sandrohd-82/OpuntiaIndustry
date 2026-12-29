@@ -13,6 +13,7 @@ import {
   giacenzaMagazzino,
   isLottoLavorazione,
   lottoLavorazioneEsiste,
+  lottoPncAmmesso,
   lottoTrituratoEsiste,
   oggiIso,
   pesoLottoLavorazione,
@@ -42,6 +43,7 @@ import {
   type HaccpCampoClienti,
 } from "@/lib/haccp-campo/clienti";
 import { parseLottoAgrinsicilia } from "@/lib/magazzino/lotto-agrinsicilia";
+import { trovaVoceCatalogo, localiPerRegistro } from "@/lib/haccp-campo/catalogo";
 import { mapCatalogo, mapRegistrazione } from "@/lib/haccp-campo/mappa";
 import {
   mapSop01Catalogo,
@@ -74,6 +76,17 @@ function testo(value: unknown): string {
 function numero(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+
+async function listaCatalogoInterno(): Promise<HaccpCampoCatalogo[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("haccp_ponte_catalogo")
+    .select("id, tipo, codice, nome, dettaglio, payload, ordine")
+    .is("deleted_at", null)
+    .order("ordine", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => mapCatalogo(row as Record<string, unknown>));
 }
 
 async function listaRegistrazioniInterne(): Promise<HaccpCampoRegistrazione[]> {
@@ -598,6 +611,22 @@ function costruisciRiga(
     };
   }
 
+  if (tipo === "sanificazione") {
+    const locale = testo(payload.locale);
+    return {
+      codice,
+      dataLavoro,
+      lotto: locale,
+      lottoOrigine: testo(payload.attrezzatura),
+      esito: testo(payload.esito) || "CONFORME",
+      payload: {
+        ...nextPayload,
+        areaLinea: locale,
+      },
+      note: "",
+    };
+  }
+
   if (tipo === "spedizione") {
     return {
       codice,
@@ -761,6 +790,58 @@ function validaRegole(
     if (testo(payload.data) < camp.dataLavoro) {
       return "La data del referto non può precedere il campionamento.";
     }
+  }
+  return null;
+}
+
+async function validaCatalogoPonte(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>
+): Promise<string | null> {
+  const catalogo = await listaCatalogoInterno();
+  if (tipo === "lavaggio_taglio" && !trovaVoceCatalogo(catalogo, "attrezzatura", testo(payload.attrezzatura))) {
+    return "Seleziona un’attrezzatura del catalogo ponte.";
+  }
+  if (
+    tipo === "produzione" &&
+    !trovaVoceCatalogo(catalogo, "attrezzatura", testo(payload.attrezzaturaEssiccazione))
+  ) {
+    return "Seleziona un essiccatoio o reattore del catalogo ponte.";
+  }
+  if (tipo === "sanificazione") {
+    if (!trovaVoceCatalogo(catalogo, "locale", testo(payload.locale))) {
+      return "Seleziona un locale del catalogo ponte.";
+    }
+    if (!trovaVoceCatalogo(catalogo, "attrezzatura", testo(payload.attrezzatura))) {
+      return "Seleziona un’attrezzatura del catalogo ponte.";
+    }
+    if (!trovaVoceCatalogo(catalogo, "agente", testo(payload.metodo))) {
+      return "Seleziona un agente del catalogo ponte.";
+    }
+  }
+  if (tipo === "termoigro") {
+    const locale = testo(payload.locale);
+    const ammessi = localiPerRegistro(catalogo, "termoigro");
+    if (!ammessi.some((voce) => voce.nome === locale)) {
+      return "Seleziona un locale di stoccaggio del catalogo ponte.";
+    }
+  }
+  return null;
+}
+
+async function validaPncLotto(
+  tipo: HaccpCampoTipo,
+  payload: Record<string, unknown>,
+  esistenti: HaccpCampoRegistrazione[]
+): Promise<string | null> {
+  if (tipo !== "pnc") return null;
+  const lotto = testo(payload.lottoRiferimento);
+  const ufficiali = await caricaLottiUfficiali();
+  const codici = ufficiali.lotti.flatMap((voce) =>
+    [voce.codice, voce.codiceMp].filter(Boolean)
+  );
+  if (!lottoPncAmmesso(lotto, esistenti, codici)) {
+    return "Seleziona un lotto L- già prodotto o un lotto ufficiale di materia prima.";
   }
   return null;
 }
@@ -966,6 +1047,10 @@ export async function salvaHaccpCampoAction(input: {
     const payload = spedizione.payload;
     const regola = validaRegole(tipo, payload, esistenti);
     if (regola) return { success: false, error: regola };
+    const catalogoErrore = await validaCatalogoPonte(tipo, payload);
+    if (catalogoErrore) return { success: false, error: catalogoErrore };
+    const pncErrore = await validaPncLotto(tipo, payload, esistenti);
+    if (pncErrore) return { success: false, error: pncErrore };
 
     const allarmi = valutaCcp(tipo, payload);
     const ncNote = (parsed.data.ncNote ?? "").trim();

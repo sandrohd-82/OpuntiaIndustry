@@ -73,7 +73,7 @@ export type HaccpCampoCampo = {
   catalogo?: HaccpCampoCatalogoTipo;
   catalogoValue?: "codice" | "nome";
   anagrafica?: "fornitore_mp" | "materia_prima" | "cliente";
-  fromLotti?: "ufficiale" | "magazzino" | "produzione" | "triturato" | "campionamento";
+  fromLotti?: "ufficiale" | "magazzino" | "produzione" | "triturato" | "campionamento" | "pnc";
   hint?: string;
 };
 
@@ -241,7 +241,8 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "SAN",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "areaLinea", label: "Area / linea", kind: "text", required: true },
+      { key: "locale", label: "Locale", kind: "select", required: true, catalogo: "locale", catalogoValue: "nome" },
+      { key: "attrezzatura", label: "Attrezzatura", kind: "select", required: true, catalogo: "attrezzatura", catalogoValue: "nome" },
       { key: "metodo", label: "Agente / metodo", kind: "select", required: true, catalogo: "agente", catalogoValue: "nome" },
       { key: "concentrazionePpm", label: "Concentrazione (ppm)", kind: "number", step: "1" },
       { key: "orpMv", label: "ORP (mV)", kind: "number", step: "1" },
@@ -301,7 +302,7 @@ export const HACCP_CAMPO_REGISTRI: HaccpCampoRegistroDef[] = [
     prefisso: "PNC",
     campi: [
       { key: "data", label: "Data", kind: "date", required: true },
-      { key: "lottoRiferimento", label: "Lotto", kind: "text", required: true },
+      { key: "lottoRiferimento", label: "Lotto", kind: "select", required: true, fromLotti: "pnc" },
       { key: "tipoNc", label: "Tipo", kind: "text", required: true },
       { key: "descrizione", label: "Descrizione", kind: "textarea", required: true },
       { key: "azioneCorrettiva", label: "Azione correttiva", kind: "textarea", required: true },
