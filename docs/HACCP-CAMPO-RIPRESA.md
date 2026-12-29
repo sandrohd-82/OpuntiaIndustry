@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `71307efba2a1`  
+Ultimo commit di questo lavoro: `08d66a1809f3`  
 Produzione app: https://www.opuntiaindustry.com/haccp  
 Gestionale desktop: https://www.opuntiaindustry.com/app
 
@@ -27,7 +27,8 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
 - Da smartphone l’app ufficiale è `/haccp`, con menu delle sole aree pronte in `src/lib/app-mobile/aree-pronte.ts`.
-- Chat nell’app: `/haccp/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`. Per notifiche Android ad app chiusa servono le chiavi Firebase su Vercel e `google-services.json` nell’APK.
+- Chat nell’app: `/haccp/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
+- Firebase progetto `opuntiaindustry`: app Android `com.opuntiaindustry.haccpcampo`, Cloud Messaging V1 abilitato. `google-services.json` resta locale (gitignored) e serve a ricompilare l’APK. Per inviare le notifiche Android ad app chiusa, Vercel deve avere `FIREBASE_SERVICE_ACCOUNT_JSON`. iPhone: icona Home + permesso notifiche (Web Push).
 
 ## Già completato
 
@@ -45,6 +46,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Modalità test | A | Resta attiva: salvataggi di prova, azzeramento Super Admin disponibile, chiusura solo a collaudo finito | — |
 | App ufficiale smartphone | A | HACCP Campo diventa Opuntia Industry; da telefono menu hamburger solo Produzione → Controlli e HACCP → registri; desktop `/app` invariato | `d6f71346fc2f` |
 | Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | `71307efba2a1` |
+| APK Chat Firebase | A | APK 1.1.1 con FCM; reinstallare da `/haccp-campo/HaccpCampo.apk` | `08d66a1809f3` |
 
 ### Regole già in vigore
 
