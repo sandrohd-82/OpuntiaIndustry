@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `024f8fde5012`  
+Ultimo commit di questo lavoro: `eee26953cc42`  
 Produzione: https://www.opuntiaindustry.com/haccp
 
 Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `origin/main`.
@@ -12,7 +12,7 @@ Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `o
 1. Apri il progetto `OpuntiaIndustry` sull’altro PC.
 2. Esegui `git pull origin main`.
 3. Apri una chat nuova e scrivi:  
-   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Siamo fermi alla proposta sanificazioni.`
+   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Siamo fermi alla chiusura modalità test.`
 4. Non rifare le aree già chiuse. Non applicare di nuovo le migrazioni HACCP già presenti in produzione, salvo verifica.
 
 Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl`, anche se `schema_migrations` remoto non elenca tutte le migrazioni `20261224*` / `20261227*` / `20261229*`. Per applicarne di nuove si è usato `npx supabase db query --remote --yes --file ...`.
@@ -38,6 +38,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Lavaggio, produzione, triturazione, unione | A | Lavaggio/produzione sui lotti ufficiali ricevuti; produzione genera `L-`; niente `FL-` e niente movimento magazzino | `8a32cdf60fcc` |
 | Campionamento, referti, quarantena | A | Solo lotti `L-` già prodotti o uniti; controlli sul ponte; locali ancora ponte | `eaed1705bad7` |
 | Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | `024f8fde5012` |
+| Sanificazioni, locali, attrezzature, PNC | A | Catalogo ponte da elenco; termoigro solo locali di stoccaggio; PNC solo `L-` o lotti ufficiali MP | `eee26953cc42` |
 
 ### Regole già in vigore
 
@@ -47,15 +48,13 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - Triturazione e unione: usano quel `L-`. L’unione genera un nuovo `L-` dal primo lotto.
 - Campionamento: 100 g ogni 50 kg sul lotto `L-`.
 - Spedizione: solo `L-` già triturato e cliente ufficiale; i vecchi `LOT-` e i clienti ponte `C1`/`C2`/`C3` restano nello storico di test e non si selezionano più.
+- Sanificazione: locale, attrezzatura e agente dal catalogo ponte. Termoigro: solo locali di stoccaggio `L1`–`L3`.
+- PNC: solo lotti `L-` già prodotti o uniti, oppure lotti ufficiali di materia prima.
 - I vecchi `MAG-` e `LOT-` restano nello storico di test e non si selezionano più nei registri allineati.
 
 ## Da fare, in quest’ordine
 
-### 1. Sanificazioni, locali, attrezzature, PNC — proposta da inviare
-
-Oggi locali, attrezzature e agenti sono sul catalogo ponte. PNC ha il lotto come testo libero.
-
-### 2. Chiusura modalità test
+### 1. Chiusura modalità test — proposta da inviare
 
 Non ancora proposta. Quando il collaudo è finito: `HACCP_CAMPO_MODALITA_TEST = false`, storico ufficiale, niente azzeramento test.
 
@@ -66,6 +65,7 @@ Non ancora proposta. Quando il collaudo è finito: `HACCP_CAMPO_MODALITA_TEST = 
 3. Triturazione sul `L-`.
 4. Campionamento, referto e quarantena sullo stesso `L-`.
 5. Spedizione: solo `L-` triturato e cliente con targa `C`; DDT, targa mezzo, sigillo e CoA sul ponte.
+6. Sanificazione: locale, attrezzatura e agente da elenco. PNC: solo `L-` o lotto ufficiale MP.
 
 Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26/12/2026. Non bloccano il nuovo flusso.
 
@@ -81,3 +81,4 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261224140000_haccp_campo_crea_lotto_anteprima.sql`
 - `supabase/migrations/20261227150000_haccp_campo_lavorazione_lotti.sql`
 - `supabase/migrations/20261229100000_haccp_campo_spedizioni.sql`
+- `supabase/migrations/20261229110000_haccp_campo_sanificazioni_pnc.sql`
