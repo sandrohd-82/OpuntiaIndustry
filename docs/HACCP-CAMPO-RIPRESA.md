@@ -2,7 +2,7 @@
 
 Data: 29/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `d6f71346fc2f`  
+Ultimo commit di questo lavoro: `71307efba2a1`  
 Produzione app: https://www.opuntiaindustry.com/haccp  
 Gestionale desktop: https://www.opuntiaindustry.com/app
 
@@ -44,7 +44,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Sanificazioni, locali, attrezzature, PNC | A | Catalogo ponte da elenco; termoigro solo locali di stoccaggio; PNC solo `L-` o lotti ufficiali MP | `eee26953cc42` |
 | Modalità test | A | Resta attiva: salvataggi di prova, azzeramento Super Admin disponibile, chiusura solo a collaudo finito | — |
 | App ufficiale smartphone | A | HACCP Campo diventa Opuntia Industry; da telefono menu hamburger solo Produzione → Controlli e HACCP → registri; desktop `/app` invariato | `d6f71346fc2f` |
-| Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | da registrare dopo il push |
+| Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | `71307efba2a1` |
 
 ### Regole già in vigore
 
