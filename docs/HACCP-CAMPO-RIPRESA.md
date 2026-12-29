@@ -12,7 +12,7 @@ Questo file serve a riprendere il lavoro da un altro PC. Il codice è già su `o
 1. Apri il progetto `OpuntiaIndustry` sull’altro PC.
 2. Esegui `git pull origin main`.
 3. Apri una chat nuova e scrivi:  
-   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Siamo fermi alla chiusura modalità test.`
+   `Riprendi da docs/HACCP-CAMPO-RIPRESA.md. Modalità test ancora attiva, collaudo in corso.`
 4. Non rifare le aree già chiuse. Non applicare di nuovo le migrazioni HACCP già presenti in produzione, salvo verifica.
 
 Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl`, anche se `schema_migrations` remoto non elenca tutte le migrazioni `20261224*` / `20261227*` / `20261229*`. Per applicarne di nuove si è usato `npx supabase db query --remote --yes --file ...`.
@@ -39,6 +39,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Campionamento, referti, quarantena | A | Solo lotti `L-` già prodotti o uniti; controlli sul ponte; locali ancora ponte | `eaed1705bad7` |
 | Spedizioni | A | Solo lotti `L-` già triturati e clienti ufficiali `C` + targa; DDT, mezzo, sigillo e CoA restano sul ponte; nessun lotto di uscita e nessun movimento magazzino | `024f8fde5012` |
 | Sanificazioni, locali, attrezzature, PNC | A | Catalogo ponte da elenco; termoigro solo locali di stoccaggio; PNC solo `L-` o lotti ufficiali MP | `eee26953cc42` |
+| Modalità test | A | Resta attiva: salvataggi di prova, azzeramento Super Admin disponibile, chiusura solo a collaudo finito | — |
 
 ### Regole già in vigore
 
@@ -54,9 +55,9 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 
 ## Da fare, in quest’ordine
 
-### 1. Chiusura modalità test — proposta da inviare
+### 1. Chiusura modalità test — scelta A, in attesa del collaudo
 
-Non ancora proposta. Quando il collaudo è finito: `HACCP_CAMPO_MODALITA_TEST = false`, storico ufficiale, niente azzeramento test.
+Scelta del 29/12/2026: **A**. L’area resta in test. Non azzerare e non impostare `HACCP_CAMPO_MODALITA_TEST = false` finché l’utente non conferma che il collaudo è finito. Solo allora, se lo chiede, si azzera con `AZZERA TEST` e si chiude la modalità test.
 
 ## Collaudo utile
 
