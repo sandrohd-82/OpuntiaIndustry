@@ -49,12 +49,13 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Chat nell’app smartphone | A | Menu Chat come il gestionale (Per argomento / Fra utenti); notifiche anche ad app chiusa | `71307efba2a1` |
 | APK Chat Firebase | A | APK 1.1.1 con FCM; reinstallare da `/haccp-campo/HaccpCampo.apk` | `08d66a1809f3` |
 | Ricevimento unificato sul Foglio Ingresso MP | A | SOP-01 (temperatura, FIFO, esito) sta sul Foglio Ingresso MP. Il registro HACCP Ricevimento esce dai menu di lavoro; lo storico RIC resta. App e desktop mostrano foglio + registri HACCP restanti | `121c968e8c6e` |
+| Foglio di scarico: genera lotto, valutazione, firma | A | In apertura si genera il lotto. Voce 10: solo autisti. Niente FIFO. Valutazione fornitura e firma documento chiudono il foglio. Lavaggio solo se firmato e regolare | da aggiornare dopo il push |
 
 ### Regole già in vigore
 
-- Ricevimento: solo Produzione → Foglio Ingresso MP, con temperatura area ventilata, FIFO 48/72 ed esito. Codice MP ufficiale, oppure `LM-` se il magazzino lo ha identificato.
+- Ricevimento: solo Produzione → Foglio Ingresso MP. Si genera prima il lotto, poi lo scarico. Temperatura area ventilata, valutazione fornitura e firma. Niente FIFO. Codice MP ufficiale, oppure `LM-` se il magazzino lo ha identificato.
 - Il registro HACCP SOP-01 e «Crea nuovo lotto» non sono più il documento di carico. Lo storico RIC resta leggibile.
-- Lavaggio e produzione partono dal Foglio Ingresso MP conforme, non dal registro RIC.
+- Lavaggio e produzione partono dal foglio di scarico firmato con valutazione regolare, non dal registro RIC.
 - Produzione: articoli ufficiali `prodotti_propri`; anteprima e generazione `L-GG.MM.AA/targaProdotto/targaFornitore/CodiceMP-progressivo`.
 - Triturazione e unione: usano quel `L-`. L’unione genera un nuovo `L-` dal primo lotto.
 - Campionamento: 100 g ogni 50 kg sul lotto `L-`.
@@ -71,7 +72,7 @@ Scelta del 29/12/2026: **A**. L’area resta in test. Non azzerare e non imposta
 
 ## Collaudo utile
 
-1. Foglio Ingresso MP: compila temperatura, FIFO ed esito, genera il Codice MP e chiudi.
+1. Foglio Ingresso MP: genera il lotto, compila temperatura e valutazione, firma il documento.
 2. Lavaggio e produzione su quel lotto; in produzione deve comparire l’anteprima `L-`.
 3. Triturazione sul `L-`.
 4. Campionamento, referto e quarantena sullo stesso `L-`.
@@ -96,6 +97,7 @@ Oggi in archivio ci sono ancora registrazioni di prova `MAG-` / `LOT-` del 25-26
 - `supabase/migrations/20261229110000_haccp_campo_sanificazioni_pnc.sql`
 - `supabase/migrations/20261229120000_chat_fcm_tokens_iso.sql`
 - `supabase/migrations/20261229130000_foglio_ingresso_sop01.sql`
+- `supabase/migrations/20261229160000_foglio_ingresso_firma_valutazione.sql`
 - `src/app/haccp/chat/`
 - `src/app/haccp/foglio-ingresso-mp/`
 - `src/components/app-mobile/`

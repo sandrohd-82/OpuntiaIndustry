@@ -1,12 +1,13 @@
 import { FoglioIngressoMpForm } from "@/components/produzione/FoglioIngressoMpForm";
 import { requireHaccpCampoOperativo } from "@/lib/haccp-campo/accesso";
+import { nomeFirmaFoglio } from "@/lib/produzione/foglio-ingresso-sop01";
 
 export default async function HaccpFoglioIngressoNuovoPage({
   searchParams,
 }: {
   searchParams: Promise<{ id?: string }>;
 }) {
-  await requireHaccpCampoOperativo();
+  const { auth } = await requireHaccpCampoOperativo();
   const query = await searchParams;
   const foglioId =
     query.id &&
@@ -17,11 +18,15 @@ export default async function HaccpFoglioIngressoNuovoPage({
       : undefined;
   return (
     <div className="space-y-3">
-      <h2 className="text-xl font-extrabold">Foglio Ingresso MP</h2>
-      <p className="text-sm text-slate-500">
-        Documento ufficiale di ricevimento. Include temperatura area ventilata, FIFO ed esito SOP-01.
-      </p>
-      <FoglioIngressoMpForm foglioId={foglioId} />
+      <FoglioIngressoMpForm
+        foglioId={foglioId}
+        firmatarioNome={nomeFirmaFoglio({
+          first_name: auth.profile.first_name,
+          last_name: auth.profile.last_name,
+          full_name: auth.profile.full_name,
+          email: auth.email,
+        })}
+      />
     </div>
   );
 }

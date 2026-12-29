@@ -24,6 +24,7 @@ import { listHaccpRoutineAction } from "@/app/actions/haccp";
 import { listHaccpLineeGuidaAction } from "@/app/actions/haccp-linee-guida";
 import { Suspense } from "react";
 import { requireAreaAccess } from "@/lib/areas/guard";
+import { nomeFirmaFoglio } from "@/lib/produzione/foglio-ingresso-sop01";
 import { requireOrdiniDaProcessarePageAccess } from "@/lib/auth/ordini-access";
 import { resolveProduzioneDynamic } from "../../_resolve";
 
@@ -76,11 +77,18 @@ export default async function ProduzioneSubPage({ params, searchParams }: Props)
   if (!page) notFound();
 
   if (section === "foglio-ingresso-mp" && sub === "nuovo") {
+    const access = await requireAreaAccess("produzione");
     return (
       <>
         <AppHeader title={page.label} subtitle={page.description} />
         <div className="p-6">
           <FoglioIngressoMpForm
+            firmatarioNome={nomeFirmaFoglio({
+              first_name: access.auth.profile.first_name,
+              last_name: access.auth.profile.last_name,
+              full_name: access.auth.profile.full_name,
+              email: access.auth.email,
+            })}
             foglioId={
               query.id &&
               /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(

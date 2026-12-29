@@ -142,40 +142,9 @@ export function AutistaIngressoScrematura({
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-[var(--muted)]">
-            Screma per mansione
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              disabled={locked}
-              onClick={() => setFiltro("")}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium ring-1 ${
-                filtro === ""
-                  ? "bg-[var(--primary)] text-white ring-[var(--primary)]"
-                  : "bg-white text-slate-700 ring-[var(--border)] hover:bg-slate-50"
-              }`}
-            >
-              Tutti
-            </button>
-            {mansioni.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                disabled={locked}
-                onClick={() => setFiltro(m.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ring-1 ${
-                  filtro === m.id
-                    ? "bg-[var(--primary)] text-white ring-[var(--primary)]"
-                    : "bg-white text-slate-700 ring-[var(--border)] hover:bg-slate-50"
-                }`}
-              >
-                {m.nome}
-              </button>
-            ))}
-          </div>
-        </div>
+        <p className="min-w-0 flex-1 text-sm text-[var(--muted)]">
+          Elenco degli autisti registrati
+        </p>
         <button
           type="button"
           disabled={locked}
@@ -355,7 +324,8 @@ export function AutistaIngressoScrematura({
                 if (res.success) setMansioni(res.items);
               });
             }
-            if (item.mansioneId) setFiltro(item.mansioneId);
+            const autista = mansioni.find((m) => m.codice === "autista");
+            if (autista) setFiltro(autista.id);
             onCreated?.(item);
             onChange(item.id, item);
             if (testMode) {

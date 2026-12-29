@@ -50,9 +50,20 @@ import {
   type IngressoMpUnita,
 } from "@/lib/produzione/ingresso-mp-unita";
 import { foglioIngressoBase } from "@/lib/produzione/foglio-ingresso-percorsi";
-import { foglioSop01Errore } from "@/lib/produzione/foglio-ingresso-sop01";
+import {
+  foglioFirmaErrore,
+  VALUTAZIONI_FORNITURA,
+  type ValutazioneFornitura,
+} from "@/lib/produzione/foglio-ingresso-sop01";
 type Props = {
   foglioId?: string;
+  firmatarioNome?: string;
+};
+
+const VALUTAZIONE_LABEL: Record<ValutazioneFornitura, string> = {
+  regolare: "Regolare",
+  con_non_conformita: "Con non conformità",
+  non_accettabile: "Non accettabile",
 };
 
 function nowLocal(): string {
@@ -68,7 +79,7 @@ function isoToLocal(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function FoglioIngressoMpForm({ foglioId }: Props) {
+export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const basePath = foglioIngressoBase(pathname);
@@ -117,9 +128,8 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
   const [operatoreId, setOperatoreId] = useState("");
   const [note, setNote] = useState("");
   const [tempArea, setTempArea] = useState("");
-  const [fifoOre, setFifoOre] = useState("");
   const [esitoRicevimento, setEsitoRicevimento] = useState("");
-  const [ncNote, setNcNote] = useState("");
+  const [generaAperto, setGeneraAperto] = useState(!foglioId);
   const [righe, setRighe] = useState<
     Array<{ confezionamentoId: string; quantitaConfezioni: string }>
   >([{ confezionamentoId: "", quantitaConfezioni: "" }]);
@@ -145,6 +155,8 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
   const fornitore = fornitori.find((f) => f.id === fornitoreId);
   const mezzoAzienda = fornitori.find((f) => f.id === mezzoAziendaId);
   const locked = item?.documentoStato === "chiuso";
+  const lottoGiaCreato = Boolean(item?.lottoCodice);
+  const identitaLocked = locked || lottoGiaCreato;
 
   function addFornitoreLocale(item: FornitoreIngressoOpt) {
     setFornitori((cur) =>
@@ -270,9 +282,8 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     setTempArea(
       next.tempAreaVentilataC == null ? "" : String(next.tempAreaVentilataC)
     );
-    setFifoOre(next.fifoOre ? String(next.fifoOre) : "");
     setEsitoRicevimento(next.esitoRicevimento ?? "");
-    setNcNote(next.ncNote ?? "");
+    setGeneraAperto(!next.lottoCodice && next.documentoStato !== "chiuso");
     setRighe(
       next.confezioni.length
         ? next.confezioni.map((r) => ({
@@ -373,12 +384,13 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       operatoreMulettoId: operatoreId || null,
       note,
       tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
-      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
-      esitoRicevimento:
-        esitoRicevimento === "conforme" || esitoRicevimento === "non_conforme"
-          ? esitoRicevimento
-          : null,
-      ncNote,
+      esitoRicevimento: VALUTAZIONI_FORNITURA.includes(
+        esitoRicevimento as ValutazioneFornitura
+      )
+        ? esitoRicevimento
+        : null,
+      ncNote:
+        esitoRicevimento && esitoRicevimento !== "regolare" ? note : "",
       confezioni: righe
         .filter((r) => r.confezionamentoId)
         .map((r) => {
@@ -411,9 +423,8 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       operatoreId,
       note,
       tempArea,
-      fifoOre,
       esitoRicevimento,
-      ncNote,
+      note,
       righe,
     ]
   );
@@ -429,26 +440,10 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     };
   }
 
-  function fotoCaricoMancanti(): string | null {
-    if (!caricoSinistroPath) {
-      return "Carica la foto del lato sinistro del carico.";
-    }
-    if (!caricoDestroPath) {
-      return "Carica la foto del lato destro del carico.";
-    }
-    return null;
-  }
-
   async function salva(): Promise<FoglioIngressoMp | null> {
     setBusy(true);
     setError(null);
     setTestNotice(null);
-    const fotoErr = fotoCaricoMancanti();
-    if (fotoErr) {
-      setBusy(false);
-      setError(fotoErr);
-      return null;
-    }
     if (testMode) {
       const res = await provaFoglioIngressoMpAction(provaInput({}));
       setBusy(false);
@@ -486,27 +481,20 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
     router.push(`${basePath}/aperti`);
   }
 
-  async function dichiaraCompletato() {
+  async function firmaDocumento() {
     setError(null);
     setTestNotice(null);
-    const fotoErr = fotoCaricoMancanti();
-    if (fotoErr) {
-      setError(fotoErr);
-      return;
-    }
-    if (!righe.some((r) => r.confezionamentoId)) {
-      setError("Seleziona almeno un confezionamento e il numero.");
-      return;
-    }
-    const sopErr = foglioSop01Errore({
+    const firmaErr = foglioFirmaErrore({
       origine: item?.origine,
+      lottoCodice: lottoMostrato,
+      caricoLatoDestroPath: caricoDestroPath,
+      caricoLatoSinistroPath: caricoSinistroPath,
       tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
-      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
       esitoRicevimento: esitoRicevimento || null,
-      ncNote,
+      note,
     });
-    if (sopErr) {
-      setError(sopErr);
+    if (firmaErr) {
+      setError(firmaErr);
       return;
     }
     if (testMode) {
@@ -533,18 +521,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       return;
     }
     applyItem(savedRes.item);
-    let foglio = savedRes.item;
-    if (!foglio.lottoCodice) {
-      const gen = await generaLottoIngressoMpAction(foglio.id);
-      if (!gen.success) {
-        setBusy(false);
-        setError(gen.error);
-        return;
-      }
-      applyItem(gen.item);
-      foglio = gen.item;
-    }
-    const closed = await chiudiFoglioIngressoMpAction(foglio.id);
+    const closed = await chiudiFoglioIngressoMpAction(savedRes.item.id);
     setBusy(false);
     if (!closed.success) {
       setError(closed.error);
@@ -556,25 +533,28 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
   async function genera() {
     setError(null);
     setTestNotice(null);
-    if (lottoMostrato) return;
-    const fotoErr = fotoCaricoMancanti();
-    if (fotoErr) {
-      setError(fotoErr);
+    if (lottoMostrato) {
+      setGeneraAperto(false);
+      return;
+    }
+    if (!fornitoreId) {
+      setError("Seleziona il fornitore.");
+      return;
+    }
+    if (!materiaPrimaId) {
+      setError("Seleziona la materia prima.");
+      return;
+    }
+    if (!(Number(quantita.replace(",", ".")) > 0)) {
+      setError("Inserisci la quantità.");
       return;
     }
     if (!righe.some((r) => r.confezionamentoId)) {
       setError("Seleziona almeno un confezionamento e il numero.");
       return;
     }
-    const sopErr = foglioSop01Errore({
-      origine: item?.origine,
-      tempAreaVentilataC: tempArea.trim() ? Number(tempArea.replace(",", ".")) : null,
-      fifoOre: fifoOre === "48" || fifoOre === "72" ? Number(fifoOre) : null,
-      esitoRicevimento: esitoRicevimento || null,
-      ncNote,
-    });
-    if (sopErr) {
-      setError(sopErr);
+    if (!arrivatoAt) {
+      setError("Inserisci data e ora di arrivo.");
       return;
     }
     if (testMode) {
@@ -590,13 +570,8 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       setTestLotto(res.lottoCodice);
       setTestLettera(res.lettera);
       setTestUnita(res.unita);
+      setGeneraAperto(false);
       setTestNotice(`${res.messaggio} Codice lotto in anteprima, senza salvataggio.`);
-      window.setTimeout(() => {
-        document.getElementById("ingresso-mp-etichetta")?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }, 80);
       return;
     }
     setBusy(true);
@@ -607,24 +582,16 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       return;
     }
     applyItem(savedRes.item);
-    if (!foglioId) {
-      router.replace(
-        `${basePath}/nuovo?id=${savedRes.item.id}`
-      );
-    }
     const res = await generaLottoIngressoMpAction(savedRes.item.id);
     setBusy(false);
     if (!res.success) {
       setError(res.error);
+      router.replace(`${basePath}/nuovo?id=${savedRes.item.id}`);
       return;
     }
     applyItem(res.item);
-    window.setTimeout(() => {
-      document.getElementById("ingresso-mp-etichetta")?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 80);
+    setGeneraAperto(false);
+    router.replace(`${basePath}/nuovo?id=${res.item.id}`);
   }
 
   if (loading) {
@@ -633,12 +600,173 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
 
   return (
     <div className="space-y-6">
+      {generaAperto && !locked ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-4 shadow-xl">
+            <h2 className="text-lg font-extrabold">Genera lotto</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Inserisci fornitore, materia prima, quantità, confezionamento e arrivo.
+              Poi si apre il foglio di scarico.
+            </p>
+            {error ? (
+              <p className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                {error}
+              </p>
+            ) : null}
+            <div className="mt-4 space-y-4">
+              <FornitoreIngressoScrematura
+                locked={locked}
+                loading={!catalogReady}
+                fornitori={fornitori}
+                value={fornitoreId}
+                defaultFiltro="materia_prima"
+                testMode={testMode}
+                onError={setError}
+                onTestNotice={setTestNotice}
+                onCreated={addFornitoreLocale}
+                onChange={(id, f) => {
+                  setFornitoreId(id);
+                  if (f && !f.isBio) setIsBio(false);
+                }}
+              />
+              <SelectMenu
+                disabled={locked}
+                loading={!catalogReady}
+                placeholder="Materia prima"
+                value={materiaPrimaId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setMateriaPrimaId(id);
+                  const m = materie.find((x) => x.id === id);
+                  if (m?.isBio && fornitore?.isBio) setIsBio(true);
+                }}
+              >
+                {materie.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                    {m.isBio ? " (bio)" : ""}
+                  </option>
+                ))}
+              </SelectMenu>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Quantità kg</span>
+                <input
+                  disabled={locked}
+                  value={quantita}
+                  onChange={(e) => setQuantita(e.target.value)}
+                  inputMode="decimal"
+                  className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                />
+              </label>
+              {righe.map((r, i) => (
+                <div key={i} className="grid grid-cols-4 gap-2">
+                  <div className="col-span-3">
+                    <SelectMenu
+                      disabled={locked}
+                      loading={!catalogReady}
+                      placeholder="Confezionamento"
+                      value={r.confezionamentoId}
+                      onChange={(e) =>
+                        setRighe((cur) =>
+                          cur.map((x, idx) =>
+                            idx === i
+                              ? {
+                                  ...x,
+                                  confezionamentoId: e.target.value,
+                                  quantitaConfezioni: x.quantitaConfezioni.trim()
+                                    ? x.quantitaConfezioni
+                                    : "1",
+                                }
+                              : x
+                          )
+                        )
+                      }
+                    >
+                      {catalogo.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.nome}
+                        </option>
+                      ))}
+                    </SelectMenu>
+                  </div>
+                  <input
+                    disabled={locked}
+                    value={r.quantitaConfezioni}
+                    onChange={(e) =>
+                      setRighe((cur) =>
+                        cur.map((x, idx) =>
+                          idx === i
+                            ? { ...x, quantitaConfezioni: e.target.value }
+                            : x
+                        )
+                      )
+                    }
+                    inputMode="numeric"
+                    placeholder="N."
+                    className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setRighe((cur) => [
+                    ...cur,
+                    { confezionamentoId: "", quantitaConfezioni: "" },
+                  ])
+                }
+                className="text-sm text-[var(--primary)] underline"
+              >
+                + Altro confezionamento
+              </button>
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium">Data e ora arrivo</span>
+                <input
+                  type="datetime-local"
+                  disabled={locked}
+                  value={arrivatoAt}
+                  onChange={(e) => setArrivatoAt(e.target.value)}
+                  className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+                />
+              </label>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy || !catalogReady}
+                onClick={() => void genera()}
+                className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white"
+              >
+                Genera lotto
+              </button>
+              {foglioId ? (
+                <button
+                  type="button"
+                  onClick={() => router.push(`${basePath}/aperti`)}
+                  className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+                >
+                  Annulla
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-[var(--muted)]">
-          {testMode
-            ? "Controlli identici al reale: il salvataggio su questa pagina è bloccato."
-            : "Compila il foglio e genera il codice lotto MP."}
-        </p>
+        <div>
+          <h2 className="text-xl font-extrabold">
+            {lottoMostrato
+              ? `Foglio di scarico lotto ${lottoMostrato}`
+              : "Foglio Ingresso MP"}
+          </h2>
+          <p className="text-sm text-[var(--muted)]">
+            {testMode
+              ? "Controlli identici al reale: il salvataggio su questa pagina è bloccato."
+              : lottoMostrato
+                ? "Compila lo scarico e firma il documento."
+                : "Genera prima il codice lotto."}
+          </p>
+        </div>
         <button
           type="button"
           aria-pressed={testMode}
@@ -710,7 +838,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
         <h3 className="text-sm font-semibold">1. Fornitore</h3>
         <FornitoreIngressoScrematura
-          locked={locked}
+          locked={identitaLocked}
           loading={!catalogReady}
           fornitori={fornitori}
           value={fornitoreId}
@@ -729,7 +857,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
       <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
         <h3 className="text-sm font-semibold">2. Tipo materiale</h3>
         <SelectMenu
-          disabled={locked}
+          disabled={identitaLocked}
           loading={!catalogReady}
           placeholder="Seleziona materia prima"
           value={materiaPrimaId}
@@ -750,7 +878,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
         <label className="inline-flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            disabled={locked || !fornitore?.isBio}
+            disabled={identitaLocked || !fornitore?.isBio}
             checked={isBio}
             onChange={(e) => setIsBio(e.target.checked)}
           />
@@ -769,7 +897,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
           <label className="text-sm">
             <span className="mb-1 block font-medium">Kg</span>
             <input
-              disabled={locked}
+              disabled={identitaLocked}
               value={quantita}
               onChange={(e) => setQuantita(e.target.value)}
               inputMode="decimal"
@@ -781,7 +909,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
               <label key={t} className="inline-flex items-center gap-2">
                 <input
                   type="radio"
-                  disabled={locked}
+                  disabled={identitaLocked}
                   checked={quantitaTipo === t}
                   onChange={() => setQuantitaTipo(t)}
                 />
@@ -853,7 +981,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
                 <label className="col-span-3 min-w-0 text-sm">
                   <span className="mb-1 block font-medium">Confezionamento</span>
                   <SelectMenu
-                    disabled={locked}
+                    disabled={identitaLocked}
                     loading={!catalogReady}
                     placeholder="Seleziona confezionamento"
                     value={r.confezionamentoId}
@@ -886,7 +1014,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
                 <label className="col-span-1 min-w-0 text-sm">
                   <span className="mb-1 block font-medium">Numero</span>
                   <input
-                    disabled={locked}
+                    disabled={identitaLocked}
                     value={r.quantitaConfezioni}
                     onChange={(e) =>
                       setRighe((cur) =>
@@ -907,7 +1035,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
                   ) : null}
                 </label>
               </div>
-              {!locked && righe.length > 1 ? (
+              {!identitaLocked && righe.length > 1 ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -922,7 +1050,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
             </div>
           );
         })}
-        {!locked ? (
+        {!identitaLocked ? (
           <button
             type="button"
             onClick={() =>
@@ -953,7 +1081,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
         <h3 className="text-sm font-semibold">8. Data e ora arrivo</h3>
         <input
           type="datetime-local"
-          disabled={locked}
+          disabled={identitaLocked}
           value={arrivatoAt}
           onChange={(e) => setArrivatoAt(e.target.value)}
           className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
@@ -1200,20 +1328,7 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
               />
             </label>
             <label className="text-sm">
-              <span className="mb-1 block font-semibold">FIFO (ore)</span>
-              <select
-                disabled={locked}
-                value={fifoOre}
-                onChange={(e) => setFifoOre(e.target.value)}
-                className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
-              >
-                <option value="">Seleziona</option>
-                <option value="48">48 ore</option>
-                <option value="72">72 ore</option>
-              </select>
-            </label>
-            <label className="text-sm">
-              <span className="mb-1 block font-semibold">Esito ricevimento SOP-01</span>
+              <span className="mb-1 block font-semibold">Valutazione Fornitura</span>
               <select
                 disabled={locked}
                 value={esitoRicevimento}
@@ -1221,55 +1336,66 @@ export function FoglioIngressoMpForm({ foglioId }: Props) {
                 className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
               >
                 <option value="">Seleziona</option>
-                <option value="conforme">Conforme</option>
-                <option value="non_conforme">Non conforme</option>
+                {VALUTAZIONI_FORNITURA.map((v) => (
+                  <option key={v} value={v}>
+                    {VALUTAZIONE_LABEL[v]}
+                  </option>
+                ))}
               </select>
             </label>
-            {esitoRicevimento === "non_conforme" ? (
-              <label className="sm:col-span-2 text-sm">
-                <span className="mb-1 block font-semibold">Note non conformità</span>
-                <textarea
-                  disabled={locked}
-                  value={ncNote}
-                  onChange={(e) => setNcNote(e.target.value)}
-                  rows={2}
-                  className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
-                />
-              </label>
-            ) : null}
           </>
         ) : null}
         <label className="sm:col-span-2 text-sm">
-          <span className="mb-1 block font-medium">Note</span>
+          <span className="mb-1 block font-medium">
+            Note
+            {esitoRicevimento && esitoRicevimento !== "regolare"
+              ? " (obbligatorie)"
+              : ""}
+          </span>
           <textarea
             disabled={locked}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             rows={2}
+            required={Boolean(esitoRicevimento && esitoRicevimento !== "regolare")}
             className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
           />
         </label>
       </section>
+
+      {lottoMostrato ? (
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+          <p className="font-serif text-lg italic text-slate-800">
+            Merce controllata e approvata da{" "}
+            {item?.firmatoNome || firmatarioNome || "—"}
+          </p>
+          {item?.firmatoAt ? (
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Firmato il {new Date(item.firmatoAt).toLocaleString("it-IT")}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap gap-2">
         {!locked && !lottoMostrato ? (
           <button
             type="button"
             disabled={busy}
-            onClick={() => void genera()}
+            onClick={() => setGeneraAperto(true)}
             className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-medium text-white"
           >
-            13. Genera codice lotto
+            Genera lotto
           </button>
         ) : null}
-        {!locked ? (
+        {!locked && lottoMostrato ? (
           <button
             type="button"
             disabled={busy}
-            onClick={() => void dichiaraCompletato()}
+            onClick={() => void firmaDocumento()}
             className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white"
           >
-            Dichiara completato
+            Firma documento
           </button>
         ) : null}
         {!locked ? (

@@ -150,8 +150,14 @@ export type FoglioIngressoMp = {
   note: string;
   tempAreaVentilataC: number | null;
   fifoOre: 48 | 72 | null;
-  esitoRicevimento: "conforme" | "non_conforme" | null;
+  esitoRicevimento:
+    | "regolare"
+    | "con_non_conformita"
+    | "non_accettabile"
+    | null;
   ncNote: string;
+  firmatoAt: string | null;
+  firmatoNome: string;
   gruppoLettera: string | null;
   confezioni: ConfezioneRiga[];
   unita: IngressoMpUnita[];
@@ -185,13 +191,13 @@ export const foglioIngressoSaveSchema = z.object({
   ddtFilePath: z.string().max(500).nullable().optional(),
   ddtFileName: z.string().max(200).nullable().optional(),
   caricoLatoDestroPath: z.preprocess(
-    (v) => (typeof v === "string" ? v : ""),
-    z.string().trim().min(1, "Carica la foto del lato destro del carico")
+    (v) => (typeof v === "string" && v.trim() ? v.trim() : null),
+    z.string().max(500).nullable().optional()
   ),
   caricoLatoDestroName: z.string().max(200).nullable().optional(),
   caricoLatoSinistroPath: z.preprocess(
-    (v) => (typeof v === "string" ? v : ""),
-    z.string().trim().min(1, "Carica la foto del lato sinistro del carico")
+    (v) => (typeof v === "string" && v.trim() ? v.trim() : null),
+    z.string().max(500).nullable().optional()
   ),
   caricoLatoSinistroName: z.string().max(200).nullable().optional(),
   arrivatoAt: z.string().min(1, "Data e ora arrivo obbligatorie"),
@@ -210,7 +216,16 @@ export const foglioIngressoSaveSchema = z.object({
   ),
   esitoRicevimento: z.preprocess(
     (v) => (typeof v === "string" && v.trim() === "" ? null : v),
-    z.enum(["conforme", "non_conforme"]).nullable().optional()
+    z
+      .enum([
+        "regolare",
+        "con_non_conformita",
+        "non_accettabile",
+        "conforme",
+        "non_conforme",
+      ])
+      .nullable()
+      .optional()
   ),
   ncNote: z.string().trim().max(2000).optional().default(""),
   confezioni: z

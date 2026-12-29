@@ -4,7 +4,11 @@ import { z } from "zod";
 import { writeAuditLog } from "@/lib/audit";
 import { requireAnyAreaAccess, requireAreaAccess } from "@/lib/areas/guard";
 import { requireFoglioIngressoMpAccess } from "@/lib/produzione/foglio-ingresso-accesso";
-import { foglioSop01Errore } from "@/lib/produzione/foglio-ingresso-sop01";
+import {
+  foglioFirmaErrore,
+  nomeFirmaFoglio,
+  normalizzaValutazioneFornitura,
+} from "@/lib/produzione/foglio-ingresso-sop01";
 import { CONTATTO_SELECT, mapContatto } from "@/lib/rubrica/anagrafica-comune";
 import type { RubricaContatto, RubricaMansione } from "@/lib/rubrica/types";
 import { nextSequentialCodiceTarga } from "@/lib/amministrazione/codice-targa";
@@ -78,6 +82,8 @@ type FoglioRow = {
   fifo_ore?: number | null;
   esito_ricevimento?: string | null;
   nc_note?: string | null;
+  firmato_at?: string | null;
+  firmato_nome?: string | null;
 };
 
 function mapFoglio(
@@ -149,11 +155,10 @@ function mapFoglio(
       Number(r.fifo_ore) === 48 || Number(r.fifo_ore) === 72
         ? (Number(r.fifo_ore) as 48 | 72)
         : null,
-    esitoRicevimento:
-      r.esito_ricevimento === "conforme" || r.esito_ricevimento === "non_conforme"
-        ? r.esito_ricevimento
-        : null,
+    esitoRicevimento: normalizzaValutazioneFornitura(r.esito_ricevimento),
     ncNote: r.nc_note ?? "",
+    firmatoAt: r.firmato_at ?? null,
+    firmatoNome: r.firmato_nome ?? "",
     gruppoLettera: r.gruppo_lettera ?? null,
     confezioni: extra.confezioni,
     unita: extra.unita,
@@ -1022,9 +1027,9 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
     ddt_data: v.ddtData || null,
     ddt_file_path: v.ddtFilePath ?? null,
     ddt_file_name: v.ddtFileName ?? null,
-    carico_lato_destro_path: v.caricoLatoDestroPath,
+    carico_lato_destro_path: v.caricoLatoDestroPath || null,
     carico_lato_destro_name: v.caricoLatoDestroName ?? null,
-    carico_lato_sinistro_path: v.caricoLatoSinistroPath,
+    carico_lato_sinistro_path: v.caricoLatoSinistroPath || null,
     carico_lato_sinistro_name: v.caricoLatoSinistroName ?? null,
     arrivato_at: new Date(v.arrivatoAt).toISOString(),
     mezzo_id: v.mezzoId ?? null,
@@ -1033,9 +1038,12 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
     operatore_muletto_id: v.operatoreMulettoId ?? null,
     note: v.note,
     temp_area_ventilata_c: v.tempAreaVentilataC ?? null,
-    fifo_ore: v.fifoOre ?? null,
-    esito_ricevimento: v.esitoRicevimento ?? null,
-    nc_note: v.ncNote ?? "",
+    esito_ricevimento: normalizzaValutazioneFornitura(v.esitoRicevimento),
+    nc_note:
+      normalizzaValutazioneFornitura(v.esitoRicevimento) &&
+      normalizzaValutazioneFornitura(v.esitoRicevimento) !== "regolare"
+        ? v.note ?? ""
+        : v.ncNote ?? "",
     updated_by: auth.userId,
   };
 
@@ -1454,17 +1462,6 @@ export async function generaLottoIngressoMpAction(
   if (foglio.documento_stato === "chiuso") {
     return { success: false, error: "Foglio chiuso." };
   }
-  const sop01 = foglioSop01Errore({
-    origine: foglio.origine,
-    tempAreaVentilataC:
-      foglio.temp_area_ventilata_c == null
-        ? null
-        : Number(foglio.temp_area_ventilata_c),
-    fifoOre: foglio.fifo_ore ?? null,
-    esitoRicevimento: foglio.esito_ricevimento ?? null,
-    ncNote: foglio.nc_note ?? "",
-  });
-  if (sop01) return { success: false, error: sop01 };
   if (foglio.lotto_codice) {
     const units = await ensureUnitaIngressoMp(
       supabase,
@@ -1599,44 +1596,60 @@ export async function chiudiFoglioIngressoMpAction(
   const { data } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .select(
-      "lotto_codice, documento_stato, versione, origine, temp_area_ventilata_c, fifo_ore, esito_ricevimento, nc_note"
+      "lotto_codice, documento_stato, versione, origine, temp_area_ventilata_c, esito_ricevimento, note, nc_note, carico_lato_destro_path, carico_lato_sinistro_path"
     )
     .eq("id", foglioId)
     .is("deleted_at", null)
     .maybeSingle();
   if (!data) return { success: false, error: "Foglio non trovato." };
   const row = data as FoglioRow;
-  if (!row.lotto_codice) {
-    return { success: false, error: "Genera prima il codice lotto." };
+  if (row.documento_stato === "chiuso") {
+    return { success: false, error: "Il foglio è già firmato." };
   }
-  const sop01 = foglioSop01Errore({
+  const firmaErr = foglioFirmaErrore({
     origine: row.origine,
+    lottoCodice: row.lotto_codice,
+    caricoLatoDestroPath: row.carico_lato_destro_path,
+    caricoLatoSinistroPath: row.carico_lato_sinistro_path,
     tempAreaVentilataC:
       row.temp_area_ventilata_c == null ? null : Number(row.temp_area_ventilata_c),
-    fifoOre: row.fifo_ore ?? null,
     esitoRicevimento: row.esito_ricevimento ?? null,
-    ncNote: row.nc_note ?? "",
+    note: row.note ?? row.nc_note ?? "",
   });
-  if (sop01) return { success: false, error: sop01 };
+  if (firmaErr) return { success: false, error: firmaErr };
+  const firmatoNome = nomeFirmaFoglio({
+    first_name: auth.profile.first_name,
+    last_name: auth.profile.last_name,
+    full_name: auth.profile.full_name,
+    email: auth.email,
+  });
+  const now = new Date().toISOString();
   const { error } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .update({
       documento_stato: "chiuso",
       versione: Number((data as { versione?: number }).versione ?? 1) + 1,
-      closed_at: new Date().toISOString(),
+      closed_at: now,
       closed_by: auth.userId,
+      firmato_at: now,
+      firmato_by: auth.userId,
+      firmato_nome: firmatoNome,
       updated_by: auth.userId,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
     .eq("id", foglioId);
   if (error) return { success: false, error: error.message };
   void writeAuditLog({
     entity_type: "produzione_fogli_ingresso_mp",
     entity_id: foglioId,
-    action: "close",
+    action: "sign",
     actor_id: auth.userId,
-    summary: `Chiuso foglio ingresso MP`,
-    payload: { lotto_codice: (data as { lotto_codice: string }).lotto_codice },
+    summary: `Firmato foglio di scarico da ${firmatoNome}`,
+    payload: {
+      lotto_codice: row.lotto_codice,
+      firmato_nome: firmatoNome,
+      valutazione: row.esito_ricevimento,
+    },
   });
   return { success: true };
 }
@@ -1900,15 +1913,17 @@ export async function provaFoglioIngressoMpAction(raw: unknown): Promise<
     stato = row.documento_stato;
   }
 
-  if (generaLotto || chiudi) {
-    const sop01 = foglioSop01Errore({
+  if (chiudi) {
+    const firmaErr = foglioFirmaErrore({
       origine: "ingresso",
+      lottoCodice: lottoEsistente ?? (generaLotto ? "ANTEPRIMA" : null),
+      caricoLatoDestroPath: v.caricoLatoDestroPath,
+      caricoLatoSinistroPath: v.caricoLatoSinistroPath,
       tempAreaVentilataC: v.tempAreaVentilataC ?? null,
-      fifoOre: v.fifoOre ?? null,
       esitoRicevimento: v.esitoRicevimento ?? null,
-      ncNote: v.ncNote ?? "",
+      note: v.note ?? "",
     });
-    if (sop01) return { success: false, error: sop01 };
+    if (firmaErr) return { success: false, error: firmaErr };
   }
 
   let lottoCodice = lottoEsistente;

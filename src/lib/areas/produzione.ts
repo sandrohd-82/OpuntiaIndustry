@@ -35,7 +35,7 @@ export const PRODUZIONE_SECTIONS: readonly NavItem[] = [
       {
         slug: "nuovo",
         label: "Nuovo",
-        description: "Compila il foglio di ingresso materia prima",
+        description: "Genera il lotto e compila il foglio di scarico",
         path: "/app/produzione/foglio-ingresso-mp/nuovo",
       },
       {

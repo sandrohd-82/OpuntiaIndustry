@@ -361,8 +361,8 @@ export function HaccpRegistroBoard({ tipo }: { tipo: HaccpCampoTipo }) {
 
       {(tipo === "lavaggio_taglio" || tipo === "produzione") && lottiMagazzino.length === 0 ? (
         <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
-          Nessun lotto ufficiale con Foglio Ingresso MP conforme. Completa prima il foglio
-          con temperatura, FIFO ed esito, oppure il lotto LM- identificato in magazzino.
+          Nessun lotto ufficiale con foglio di scarico firmato e fornitura regolare. Completa e firma prima il foglio,
+          oppure usa il lotto LM- identificato in magazzino.
         </p>
       ) : null}
       {tipo === "produzione" && prodotti.prodotti.length === 0 ? (

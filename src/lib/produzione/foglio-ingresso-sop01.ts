@@ -1,14 +1,46 @@
-export const FIFO_ORE = [48, 72] as const;
-export type FifoOre = (typeof FIFO_ORE)[number];
+export const VALUTAZIONI_FORNITURA = [
+  "regolare",
+  "con_non_conformita",
+  "non_accettabile",
+] as const;
+export type ValutazioneFornitura = (typeof VALUTAZIONI_FORNITURA)[number];
 
-export const ESITI_RICEVIMENTO = ["conforme", "non_conforme"] as const;
-export type EsitoRicevimento = (typeof ESITI_RICEVIMENTO)[number];
+export function normalizzaValutazioneFornitura(
+  raw: string | null | undefined
+): ValutazioneFornitura | null {
+  if (raw === "regolare" || raw === "conforme") return "regolare";
+  if (raw === "con_non_conformita" || raw === "non_conforme") {
+    return "con_non_conformita";
+  }
+  if (raw === "non_accettabile") return "non_accettabile";
+  return null;
+}
+
+export function nomeFirmaFoglio(profile: {
+  first_name?: string | null;
+  last_name?: string | null;
+  full_name?: string | null;
+  email?: string | null;
+}): string {
+  const last = String(profile.last_name ?? "").trim();
+  const first = String(profile.first_name ?? "").trim();
+  if (last && first) return `${last} ${first}`;
+  const full = String(profile.full_name ?? "").trim();
+  if (full) {
+    const parts = full.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[parts.length - 1]} ${parts.slice(0, -1).join(" ")}`;
+    }
+    return full;
+  }
+  return String(profile.email ?? "Operatore").trim() || "Operatore";
+}
 
 export function foglioSop01Errore(input: {
   origine?: string | null;
   tempAreaVentilataC?: number | null;
-  fifoOre?: number | null;
   esitoRicevimento?: string | null;
+  note?: string | null;
   ncNote?: string | null;
 }): string | null {
   if (input.origine === "inventario_magazzino") return null;
@@ -18,17 +50,34 @@ export function foglioSop01Errore(input: {
   ) {
     return "Inserisci la temperatura dell’area ventilata.";
   }
-  if (input.fifoOre !== 48 && input.fifoOre !== 72) {
-    return "Indica il FIFO: 48 o 72 ore.";
+  const valutazione = normalizzaValutazioneFornitura(input.esitoRicevimento);
+  if (!valutazione) {
+    return "Indica la valutazione della fornitura.";
   }
-  if (input.esitoRicevimento !== "conforme" && input.esitoRicevimento !== "non_conforme") {
-    return "Indica l’esito del ricevimento.";
-  }
-  if (
-    input.esitoRicevimento === "non_conforme" &&
-    String(input.ncNote ?? "").trim().length < 3
-  ) {
-    return "Per un ricevimento non conforme servono le note.";
+  const note = String(input.note ?? input.ncNote ?? "").trim();
+  if (valutazione !== "regolare" && note.length < 3) {
+    return "Se la fornitura non è regolare le note sono obbligatorie.";
   }
   return null;
+}
+
+export function foglioFirmaErrore(input: {
+  origine?: string | null;
+  lottoCodice?: string | null;
+  caricoLatoDestroPath?: string | null;
+  caricoLatoSinistroPath?: string | null;
+  tempAreaVentilataC?: number | null;
+  esitoRicevimento?: string | null;
+  note?: string | null;
+}): string | null {
+  if (!input.lottoCodice) return "Genera prima il codice lotto.";
+  if (input.origine !== "inventario_magazzino") {
+    if (!String(input.caricoLatoSinistroPath ?? "").trim()) {
+      return "Carica la foto del lato sinistro del carico.";
+    }
+    if (!String(input.caricoLatoDestroPath ?? "").trim()) {
+      return "Carica la foto del lato destro del carico.";
+    }
+  }
+  return foglioSop01Errore(input);
 }

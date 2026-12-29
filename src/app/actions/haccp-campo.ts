@@ -978,7 +978,7 @@ export async function salvaHaccpCampoAction(input: {
       return {
         success: false,
         error:
-          "Il ricevimento si registra in Produzione → Foglio Ingresso MP, con temperatura, FIFO ed esito SOP-01.",
+          "Il ricevimento si registra in Produzione → Foglio Ingresso MP, con temperatura, valutazione fornitura e firma.",
       };
     }
     const tipo = parsed.data.tipo;
