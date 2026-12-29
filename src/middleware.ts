@@ -152,7 +152,14 @@ async function instrada(request: NextRequest) {
     if (isAppArea || isHaccpArea || isVerifyPage) {
       const url = request.nextUrl.clone();
       url.pathname = "/login";
-      url.searchParams.set("redirect", smartphone ? APP_MOBILE_HOME : pathname);
+      url.searchParams.set(
+        "redirect",
+        smartphone
+          ? isHaccpCampoPath(pathname)
+            ? pathname
+            : APP_MOBILE_HOME
+          : pathname
+      );
       if (statoOperativo !== "operativo") {
         url.searchParams.set("motivo", statoOperativo);
       }
