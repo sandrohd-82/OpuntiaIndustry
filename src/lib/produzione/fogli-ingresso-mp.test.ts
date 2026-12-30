@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {
   confezioniPronteDaRigheForm,
+  foglioCompareInAperti,
   foglioDdtCompleto,
   foglioDdtInAttesa,
   foglioIngressoAncoraDaChiudere,
   improntaConfezioniIngresso,
+  labelStatoApertiIngresso,
   labelStatoFoglioIngresso,
   lottoAllineatoAdArrivo,
   prefixLottoDaData,
@@ -64,6 +66,58 @@ assert.equal(
     ddtFilePath: null,
   }),
   "Approvato · DDT in attesa"
+);
+assert.equal(
+  foglioCompareInAperti({
+    origine: "ingresso",
+    documentoStato: "registrato",
+    firmatoAt: null,
+  }),
+  true
+);
+assert.equal(
+  foglioCompareInAperti({
+    origine: "ingresso",
+    documentoStato: "chiuso",
+    firmatoAt: "2026-12-30T10:00:00.000Z",
+    ddtProduttore: "",
+    ddtFilePath: null,
+  }),
+  true
+);
+assert.equal(
+  foglioCompareInAperti({
+    origine: "ingresso",
+    documentoStato: "chiuso",
+    firmatoAt: "2026-12-30T10:00:00.000Z",
+    ddtProduttore: "DDT-1",
+    ddtFilePath: "ddt.pdf",
+  }),
+  false
+);
+assert.equal(
+  foglioCompareInAperti({
+    origine: "inventario_magazzino",
+    documentoStato: "chiuso",
+    firmatoAt: "2026-12-30T10:00:00.000Z",
+  }),
+  false
+);
+assert.equal(
+  labelStatoApertiIngresso({
+    documentoStato: "registrato",
+    firmatoAt: null,
+  }),
+  "Parziale"
+);
+assert.equal(
+  labelStatoApertiIngresso({
+    documentoStato: "chiuso",
+    firmatoAt: "2026-12-30T10:00:00.000Z",
+    ddtProduttore: "",
+    ddtFilePath: null,
+  }),
+  "In attesa di DDT"
 );
 
 const arrivo = new Date(2026, 11, 30, 9, 15);

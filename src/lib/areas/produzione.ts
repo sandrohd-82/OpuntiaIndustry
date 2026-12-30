@@ -41,7 +41,7 @@ export const PRODUZIONE_SECTIONS: readonly NavItem[] = [
       {
         slug: "aperti",
         label: "Aperti",
-        description: "Bozze e fogli registrati ancora aperti",
+        description: "Foglio parziale e fogli in attesa di DDT",
         path: "/app/produzione/foglio-ingresso-mp/aperti",
       },
       {

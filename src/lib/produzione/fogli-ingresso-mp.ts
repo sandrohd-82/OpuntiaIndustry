@@ -156,6 +156,28 @@ export function labelStatoFoglioIngresso(input: {
   return labelStatoIngresso(input.documentoStato);
 }
 
+/** Elenco Aperti: solo parziale da firmare, oppure firmato in attesa di DDT. */
+export function foglioCompareInAperti(input: {
+  origine?: string | null;
+  documentoStato?: IngressoMpStato | string | null;
+  firmatoAt?: string | null;
+  ddtProduttore?: string | null;
+  ddtFilePath?: string | null;
+}): boolean {
+  if (input.origine === "inventario_magazzino") return false;
+  return foglioIngressoAncoraDaChiudere(input) || foglioDdtInAttesa(input);
+}
+
+export function labelStatoApertiIngresso(input: {
+  documentoStato?: IngressoMpStato | string | null;
+  firmatoAt?: string | null;
+  ddtProduttore?: string | null;
+  ddtFilePath?: string | null;
+}): "Parziale" | "In attesa di DDT" {
+  if (foglioDdtInAttesa(input)) return "In attesa di DDT";
+  return "Parziale";
+}
+
 export const INGRESSO_MP_ORIGINI = ["ingresso", "inventario_magazzino"] as const;
 export type IngressoMpOrigine = (typeof INGRESSO_MP_ORIGINI)[number];
 
@@ -210,9 +232,12 @@ export type FoglioIngressoMp = {
   fornitoreId: string | null;
   fornitoreLabel: string;
   fornitoreTarga: string;
+  fornitoreNome: string;
   fornitoreBio: boolean;
   materiaPrimaId: string | null;
   materiaPrimaLabel: string;
+  materiaPrimaCodice: string;
+  materiaPrimaNome: string;
   isBio: boolean;
   quantita: number;
   quantitaUnita: string;

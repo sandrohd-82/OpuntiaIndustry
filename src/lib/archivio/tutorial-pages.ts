@@ -174,7 +174,7 @@ export const PAGE_EXTRAS: Record<string, TutorialBlock[]> = {
   "/app/produzione/foglio-ingresso-mp/aperti": [
     {
       type: "p",
-      text: "Bozze e fogli registrati non ancora chiusi. Apri, completa, genera lotto, chiudi. I fogli di inventario non stanno qui: nascono già chiusi.",
+      text: "Qui c’è al massimo un foglio parziale da completare, più i fogli firmati in attesa del DDT. Data, stato, lotto, gruppo, targa fornitore e targa materiale. Il nome si apre con l’icona i.",
     },
   ],
   "/app/produzione/fogli-lavorazione/nuovo": [

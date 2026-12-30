@@ -26,6 +26,7 @@ import {
   nuovoFornitoreRapidoSchema,
   nuovoMezzoSchema,
   foglioDdtCompleto,
+  foglioCompareInAperti,
   foglioDdtInAttesa,
   prefixLottoDaData,
   type ConfezionamentoMp,
@@ -98,8 +99,11 @@ function mapFoglio(
   extra: {
     fornitoreLabel: string;
     fornitoreTarga: string;
+    fornitoreNome: string;
     fornitoreBio: boolean;
     materiaPrimaLabel: string;
+    materiaPrimaCodice: string;
+    materiaPrimaNome: string;
     mezzoTarga: string | null;
     autistaLabel: string | null;
     operatoreLabel: string | null;
@@ -124,6 +128,7 @@ function mapFoglio(
     fornitoreId: r.fornitore_id,
     fornitoreLabel: extra.fornitoreLabel,
     fornitoreTarga: extra.fornitoreTarga,
+    fornitoreNome: extra.fornitoreNome,
     fornitoreBio: extra.fornitoreBio,
     materiaPrimaId: r.materia_prima_id,
     materiaPrimaLabel:
@@ -132,6 +137,14 @@ function mapFoglio(
           extra.materiaPrimaLabel ||
           "Inventario / settaggio magazzino"
         : extra.materiaPrimaLabel,
+    materiaPrimaCodice: extra.materiaPrimaCodice,
+    materiaPrimaNome:
+      origine === "inventario_magazzino"
+        ? extra.materiaPrimaNome ||
+          extra.prodottoProprioLabel ||
+          extra.materiaPrimaLabel ||
+          "Inventario / settaggio magazzino"
+        : extra.materiaPrimaNome,
     isBio: r.is_bio,
     quantita: Number(r.quantita) || 0,
     quantitaUnita: r.quantita_unita,
@@ -380,11 +393,14 @@ async function hydrateFogli(
             ? `${f.codice_targa} — ${f.ragione_sociale}`
             : "—",
       fornitoreTarga: f?.codice_targa ?? "",
+      fornitoreNome: f?.ragione_sociale ?? "",
       prodottoProprioLabel: prod
         ? `${prod.codice} — ${prod.nome}`
         : null,
       fornitoreBio: Boolean(f?.bio_certificato_path),
       materiaPrimaLabel: m ? `${m.codice} — ${m.nome}` : "—",
+      materiaPrimaCodice: m?.codice ?? prod?.codice ?? "",
+      materiaPrimaNome: m?.nome ?? prod?.nome ?? "",
       mezzoTarga: r.mezzo_id ? mezzoMap.get(r.mezzo_id) ?? null : null,
       autistaLabel: r.autista_contatto_id
         ? autMap.get(r.autista_contatto_id) ?? null
@@ -679,7 +695,13 @@ export async function listFogliIngressoMpAction(filtro: {
       if (filtro.storico) {
         return item.documentoStato === "chiuso" && !ddtInAttesa;
       }
-      return item.documentoStato !== "chiuso" || ddtInAttesa;
+      return foglioCompareInAperti({
+        origine: item.origine,
+        documentoStato: item.documentoStato,
+        firmatoAt: item.firmatoAt,
+        ddtProduttore: item.ddtProduttore,
+        ddtFilePath: item.ddtFilePath,
+      });
     }
   );
   return { success: true, items };
