@@ -1,8 +1,8 @@
 # HACCP Campo — punto di ripresa
 
-Data: 29/12/2026  
+Data: 30/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `a4e3cd808a88`  
+Ultimo commit di questo lavoro: `e4e339e2b8d4`  
 Produzione gestionale: https://www.opuntiaindustry.com/app  
 I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
@@ -56,7 +56,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Scarica l'app dopo il login | A | Voce nel menu. Scarico interno. L'app riprende la sessione gia aperta. APK 1.1.3 | `5eec33fb1d0c` |
 | Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
 | Menu hamburger smartphone | — | Un solo menu del gestionale. Niente errore all’apertura. Da telefono restano solo le voci attive | `a4e3cd808a88` |
-| Menu hamburger aree pronte | — | Su smartphone e tablet restano solo Chat e Produzione (Foglio Ingresso MP e registri HACCP). Il resto, icone comprese, è nascosto | da registrare dopo il push |
+| Menu hamburger aree pronte | — | Su smartphone e tablet restano solo Chat e Produzione (Foglio Ingresso MP e registri HACCP). Il resto, icone comprese, è nascosto | `e4e339e2b8d4` |
 
 ### Regole già in vigore
 
