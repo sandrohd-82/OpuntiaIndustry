@@ -75,6 +75,47 @@ export function labelStatoIngresso(stato: IngressoMpStato): string {
   return "Chiuso";
 }
 
+export function foglioDdtCompleto(input: {
+  ddtProduttore?: string | null;
+  ddtFilePath?: string | null;
+}): boolean {
+  return (
+    Boolean(String(input.ddtProduttore ?? "").trim()) &&
+    Boolean(String(input.ddtFilePath ?? "").trim())
+  );
+}
+
+export function foglioDdtInAttesa(input: {
+  documentoStato?: IngressoMpStato | string | null;
+  firmatoAt?: string | null;
+  ddtProduttore?: string | null;
+  ddtFilePath?: string | null;
+}): boolean {
+  const firmato =
+    Boolean(input.firmatoAt) || input.documentoStato === "chiuso";
+  return firmato && !foglioDdtCompleto(input);
+}
+
+export function foglioIngressoAncoraDaChiudere(input: {
+  origine?: string | null;
+  documentoStato?: IngressoMpStato | string | null;
+  firmatoAt?: string | null;
+}): boolean {
+  if (input.origine === "inventario_magazzino") return false;
+  if (input.firmatoAt) return false;
+  return input.documentoStato !== "chiuso";
+}
+
+export function labelStatoFoglioIngresso(input: {
+  documentoStato: IngressoMpStato;
+  firmatoAt?: string | null;
+  ddtProduttore?: string | null;
+  ddtFilePath?: string | null;
+}): string {
+  if (foglioDdtInAttesa(input)) return "Approvato · DDT in attesa";
+  return labelStatoIngresso(input.documentoStato);
+}
+
 export const INGRESSO_MP_ORIGINI = ["ingresso", "inventario_magazzino"] as const;
 export type IngressoMpOrigine = (typeof INGRESSO_MP_ORIGINI)[number];
 

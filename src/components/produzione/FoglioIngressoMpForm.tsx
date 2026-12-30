@@ -36,8 +36,9 @@ import {
   FOGLIO_INGRESSO_TEST_KEY,
   MEZZO_FOTO_KINDS,
   MEZZO_FOTO_LABEL,
+  foglioDdtInAttesa,
   labelOrigineIngresso,
-  labelStatoIngresso,
+  labelStatoFoglioIngresso,
   type ConfezionamentoMp,
   type FoglioIngressoMp,
   type MezzoFotoKind,
@@ -87,6 +88,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const [loading, setLoading] = useState(Boolean(foglioId));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [avviso, setAvviso] = useState<string | null>(null);
   const [item, setItem] = useState<FoglioIngressoMp | null>(null);
 
   const [catalogReady, setCatalogReady] = useState(false);
@@ -156,7 +158,17 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
 
   const fornitore = fornitori.find((f) => f.id === fornitoreId);
   const mezzoAzienda = fornitori.find((f) => f.id === mezzoAziendaId);
-  const locked = item?.documentoStato === "chiuso";
+  const firmato = Boolean(item?.firmatoAt) || item?.documentoStato === "chiuso";
+  const locked = firmato;
+  const ddtInAttesa = item
+    ? foglioDdtInAttesa({
+        documentoStato: item.documentoStato,
+        firmatoAt: item.firmatoAt,
+        ddtProduttore: item.ddtProduttore,
+        ddtFilePath: item.ddtFilePath,
+      })
+    : false;
+  const ddtLocked = locked && !ddtInAttesa;
   const lottoGiaCreato = Boolean(item?.lottoCodice);
   const identitaLocked = locked || lottoGiaCreato;
   const campoRosso = (campo: FoglioFirmaCampo) => campiRossi.includes(campo);
@@ -483,13 +495,18 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
     if (testMode) {
       setTestNotice((cur) =>
         cur
-          ? `${cur} Andrebbe in Aperti.`
-          : "Controlli ok. Andrebbe in Aperti, senza salvataggio."
+          ? `${cur} Resterebbe aperto su Nuovo.`
+          : "Controlli ok. Resterebbe aperto su Nuovo, senza salvataggio."
       );
       return;
     }
     if (!saved) return;
-    router.push(`${basePath}/aperti`);
+    setError(null);
+    setAvviso(
+      ddtInAttesa
+        ? "DDT salvato."
+        : "Salvataggio parziale eseguito. Il foglio resta aperto."
+    );
   }
 
   function campiFirmaCorrenti() {
@@ -577,7 +594,11 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         setError(res.error);
         return;
       }
-      setTestNotice(`${res.messaggio} Andrebbe in Storico, senza salvataggio.`);
+      setTestNotice(
+        `${res.messaggio} Andrebbe in ${
+          ddtProduttore.trim() && ddtFilePath ? "Storico" : "Aperti, con DDT in attesa"
+        }, senza salvataggio.`
+      );
       return;
     }
     setBusy(true);
@@ -594,7 +615,9 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       setError(closed.error);
       return;
     }
-    router.push(`${basePath}/storico`);
+    router.push(
+      closed.ddtInAttesa ? `${basePath}/aperti` : `${basePath}/storico`
+    );
   }
 
   async function genera() {
@@ -863,7 +886,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 text-sm">
           <span className="font-medium">{item.codice}</span>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold">
-            {labelStatoIngresso(item.documentoStato)} · v{item.versione}
+            {labelStatoFoglioIngresso(item)} · v{item.versione}
           </span>
           {item.lottoCodice ? (
             <span className="font-mono text-sm">{item.lottoCodice}</span>
@@ -880,6 +903,12 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             {labelOrigineIngresso(item.origine)}
           </span>
         </div>
+      ) : null}
+      {ddtInAttesa ? (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Foglio approvato. Restano in attesa il numero e la foto o scansione
+          del DDT: si possono inserire dopo, senza riaprire il resto del foglio.
+        </p>
       ) : null}
       {item?.origine === "inventario_magazzino" ? (
         <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-950">
@@ -899,6 +928,11 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       {error ? (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
+        </p>
+      ) : null}
+      {avviso ? (
+        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {avviso}
         </p>
       ) : null}
 
@@ -1006,7 +1040,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           <label className="text-sm">
             <span className="mb-1 block font-medium">Numero o riferimento</span>
             <input
-              disabled={locked}
+              disabled={ddtLocked}
               value={ddtProduttore}
               onChange={(e) => setDdtProduttore(e.target.value)}
               placeholder="Numero o riferimento DDT"
@@ -1017,7 +1051,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             <span className="mb-1 block font-medium">Data documento</span>
             <input
               type="date"
-              disabled={locked}
+              disabled={ddtLocked}
               value={ddtData}
               onChange={(e) => setDdtData(e.target.value)}
               className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
@@ -1030,7 +1064,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           acceptPdf
           variant="previewBox"
           testMode={testMode}
-          disabled={locked}
+          disabled={ddtLocked}
           previewUrl={ddtPreview}
           fileName={ddtFileName}
           onUploaded={(path, fileName, url) => {
@@ -1064,7 +1098,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
                 <label className="col-span-3 min-w-0 text-sm">
                   <span className="mb-1 block font-medium">Confezionamento</span>
                   <SelectMenu
-                    disabled={identitaLocked}
+                    disabled={locked}
                     loading={!catalogReady}
                     placeholder="Seleziona confezionamento"
                     value={r.confezionamentoId}
@@ -1097,7 +1131,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
                 <label className="col-span-1 min-w-0 text-sm">
                   <span className="mb-1 block font-medium">Numero</span>
                   <input
-                    disabled={identitaLocked}
+                    disabled={locked}
                     value={r.quantitaConfezioni}
                     onChange={(e) =>
                       setRighe((cur) =>
@@ -1118,7 +1152,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
                   ) : null}
                 </label>
               </div>
-              {!identitaLocked && righe.length > 1 ? (
+              {!locked && righe.length > 1 ? (
                 <button
                   type="button"
                   onClick={() =>
@@ -1133,7 +1167,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             </div>
           );
         })}
-        {!identitaLocked ? (
+        {!locked ? (
           <button
             type="button"
             onClick={() =>
@@ -1516,14 +1550,14 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             Firma documento
           </button>
         ) : null}
-        {!locked ? (
+        {!locked || ddtInAttesa ? (
           <button
             type="button"
             disabled={busy}
             onClick={() => void salvaParziale()}
             className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
           >
-            Salva Parziale
+            {ddtInAttesa ? "Salva DDT" : "Salva Parziale"}
           </button>
         ) : null}
       </div>

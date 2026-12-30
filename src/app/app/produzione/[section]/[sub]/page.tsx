@@ -25,6 +25,7 @@ import { listHaccpLineeGuidaAction } from "@/app/actions/haccp-linee-guida";
 import { Suspense } from "react";
 import { requireAreaAccess } from "@/lib/areas/guard";
 import { requireFoglioIngressoMpAccess } from "@/lib/produzione/foglio-ingresso-accesso";
+import { getFoglioIngressoMpApertoAction } from "@/app/actions/produzione-ingresso-mp";
 import { nomeFirmaFoglio } from "@/lib/produzione/foglio-ingresso-sop01";
 import { requireOrdiniDaProcessarePageAccess } from "@/lib/auth/ordini-access";
 import { resolveProduzioneDynamic } from "../../_resolve";
@@ -84,6 +85,19 @@ export default async function ProduzioneSubPage({ params, searchParams }: Props)
 
   if (section === "foglio-ingresso-mp" && sub === "nuovo") {
     const access = await requireFoglioIngressoMpAccess();
+    const foglioId =
+      query.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        query.id
+      )
+        ? query.id
+        : undefined;
+    if (!foglioId) {
+      const aperto = await getFoglioIngressoMpApertoAction();
+      if (aperto.success && aperto.id) {
+        redirect(`/app/produzione/foglio-ingresso-mp/nuovo?id=${aperto.id}`);
+      }
+    }
     return (
       <>
         <AppHeader title={page.label} subtitle={page.description} />
@@ -95,14 +109,7 @@ export default async function ProduzioneSubPage({ params, searchParams }: Props)
               full_name: access.auth.profile.full_name,
               email: access.auth.email,
             })}
-            foglioId={
-              query.id &&
-              /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-                query.id
-              )
-                ? query.id
-                : undefined
-            }
+            foglioId={foglioId}
           />
         </div>
       </>

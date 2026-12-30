@@ -57,10 +57,12 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
 | Menu hamburger smartphone | — | Un solo menu del gestionale. Niente errore all’apertura. Da telefono restano solo le voci attive | `a4e3cd808a88` |
 | Menu hamburger aree pronte | — | Su smartphone e tablet restano solo Chat e Produzione (Foglio Ingresso MP e registri HACCP). Il resto, icone comprese, è nascosto | `e4e339e2b8d4` |
+| Foglio ingresso: confezionamento, un foglio aperto, DDT in attesa | A | Confezionamento modificabile fino alla firma. Nuovo riapre il foglio non firmato. Firma possibile con DDT in attesa | da registrare dopo il push |
 
 ### Regole già in vigore
 
 - Ricevimento: solo Produzione → Foglio Ingresso MP. Si genera prima il lotto, poi lo scarico. Temperatura area ventilata, valutazione fornitura e firma. Niente FIFO. Codice MP ufficiale, oppure `LM-` se il magazzino lo ha identificato.
+- Un solo foglio ingresso resta da firmare: Nuovo lo riapre. Il confezionamento si corregge fino alla firma. Si può firmare anche se numero e foto del DDT mancano: il foglio resta in Aperti come DDT in attesa.
 - Il registro HACCP SOP-01 e «Crea nuovo lotto» non sono più il documento di carico. Lo storico RIC resta leggibile.
 - Lavaggio e produzione partono dal foglio di scarico firmato con valutazione regolare, non dal registro RIC.
 - Produzione: articoli ufficiali `prodotti_propri`; anteprima e generazione `L-GG.MM.AA/targaProdotto/targaFornitore/CodiceMP-progressivo`.

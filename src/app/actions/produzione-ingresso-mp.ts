@@ -21,6 +21,8 @@ import {
   nuovoAutistaSchema,
   nuovoFornitoreRapidoSchema,
   nuovoMezzoSchema,
+  foglioDdtCompleto,
+  foglioDdtInAttesa,
   prefixLottoDaData,
   type ConfezionamentoMp,
   type ConfezioneRiga,
@@ -632,11 +634,60 @@ export async function listFogliIngressoMpAction(filtro: {
     .limit(200);
   q = filtro.storico
     ? q.eq("documento_stato", "chiuso")
-    : q.in("documento_stato", ["bozza", "registrato"]);
+    : q.in("documento_stato", ["bozza", "registrato", "chiuso"]);
   const { data, error } = await q;
   if (error) return { success: false, error: error.message };
-  const items = await hydrateFogli(supabase, (data ?? []) as FoglioRow[]);
+  const items = (await hydrateFogli(supabase, (data ?? []) as FoglioRow[])).filter(
+    (item) => {
+      const ddtInAttesa = foglioDdtInAttesa({
+        documentoStato: item.documentoStato,
+        firmatoAt: item.firmatoAt,
+        ddtProduttore: item.ddtProduttore,
+        ddtFilePath: item.ddtFilePath,
+      });
+      if (filtro.storico) {
+        return item.documentoStato === "chiuso" && !ddtInAttesa;
+      }
+      return item.documentoStato !== "chiuso" || ddtInAttesa;
+    }
+  );
   return { success: true, items };
+}
+
+async function trovaFoglioIngressoDaChiudere(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  esclusoId?: string
+): Promise<{ id: string; codice: string } | null> {
+  let q = supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("id, codice, origine, documento_stato, firmato_at")
+    .is("deleted_at", null)
+    .eq("origine", "ingresso")
+    .is("firmato_at", null)
+    .neq("documento_stato", "chiuso")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (esclusoId) q = q.neq("id", esclusoId);
+  const { data } = await q.maybeSingle();
+  if (!data) return null;
+  return {
+    id: String((data as { id: string }).id),
+    codice: String((data as { codice: string }).codice),
+  };
+}
+
+export async function getFoglioIngressoMpApertoAction(): Promise<
+  | { success: true; id: string | null; codice: string | null }
+  | { success: false; error: string }
+> {
+  await requireFoglioIngressoMpAccess();
+  const supabase = await createClient();
+  const aperto = await trovaFoglioIngressoDaChiudere(supabase);
+  return {
+    success: true,
+    id: aperto?.id ?? null,
+    codice: aperto?.codice ?? null,
+  };
 }
 
 export async function getFoglioIngressoMpAction(
@@ -1048,27 +1099,107 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
   };
 
   let id = v.id;
+  let lottoGiaCreato = false;
+  let letteraEsistente: string | null = null;
+  let confezioniPrecedenti: Array<{
+    confezionamentoId: string;
+    quantitaConfezioni: number;
+  }> = [];
   if (id) {
     const { data: existing } = await supabase
       .from("produzione_fogli_ingresso_mp")
-      .select("id, documento_stato, versione")
+      .select(
+        "id, documento_stato, versione, lotto_codice, gruppo_lettera, firmato_at, ddt_produttore, ddt_file_path"
+      )
       .eq("id", id)
       .is("deleted_at", null)
       .maybeSingle();
     if (!existing) return { success: false, error: "Foglio non trovato." };
-    if ((existing as { documento_stato: string }).documento_stato === "chiuso") {
-      return { success: false, error: "Il foglio chiuso non è modificabile." };
+    const row = existing as {
+      documento_stato: string;
+      versione: number;
+      lotto_codice: string | null;
+      gruppo_lettera: string | null;
+      firmato_at: string | null;
+      ddt_produttore: string | null;
+      ddt_file_path: string | null;
+    };
+    const chiuso = row.documento_stato === "chiuso" || Boolean(row.firmato_at);
+    if (chiuso) {
+      if (
+        !foglioDdtInAttesa({
+          documentoStato: row.documento_stato,
+          firmatoAt: row.firmato_at,
+          ddtProduttore: row.ddt_produttore,
+          ddtFilePath: row.ddt_file_path,
+        })
+      ) {
+        return { success: false, error: "Il foglio chiuso non è modificabile." };
+      }
+      const { error } = await supabase
+        .from("produzione_fogli_ingresso_mp")
+        .update({
+          ddt_produttore: v.ddtProduttore,
+          ddt_data: v.ddtData || null,
+          ddt_file_path: v.ddtFilePath ?? null,
+          ddt_file_name: v.ddtFileName ?? null,
+          versione: Number(row.versione ?? 1) + 1,
+          updated_by: auth.userId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id);
+      if (error) return { success: false, error: error.message };
+      void writeAuditLog({
+        entity_type: "produzione_fogli_ingresso_mp",
+        entity_id: id,
+        action: "ddt_complete",
+        actor_id: auth.userId,
+        summary: foglioDdtCompleto({
+          ddtProduttore: v.ddtProduttore,
+          ddtFilePath: v.ddtFilePath,
+        })
+          ? "Completato DDT del foglio ingresso MP"
+          : "Aggiornato DDT in attesa del foglio ingresso MP",
+        payload: {
+          ddt_produttore: v.ddtProduttore,
+          ddt_file_path: v.ddtFilePath ?? null,
+        },
+      });
+      return getFoglioIngressoMpAction(id);
     }
+    lottoGiaCreato = Boolean(row.lotto_codice);
+    letteraEsistente = row.gruppo_lettera;
+    const { data: confPrev } = await supabase
+      .from("produzione_fogli_ingresso_confezioni")
+      .select("confezionamento_id, quantita_confezioni")
+      .eq("foglio_id", id)
+      .is("deleted_at", null);
+    confezioniPrecedenti = (
+      (confPrev ?? []) as Array<{
+        confezionamento_id: string;
+        quantita_confezioni: number;
+      }>
+    ).map((r) => ({
+      confezionamentoId: r.confezionamento_id,
+      quantitaConfezioni: Number(r.quantita_confezioni) || 0,
+    }));
     const { error } = await supabase
       .from("produzione_fogli_ingresso_mp")
       .update({
         ...payload,
-        versione: Number((existing as { versione: number }).versione ?? 1) + 1,
+        versione: Number(row.versione ?? 1) + 1,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);
     if (error) return { success: false, error: error.message };
   } else {
+    const aperto = await trovaFoglioIngressoDaChiudere(supabase);
+    if (aperto) {
+      return {
+        success: false,
+        error: `C'è già il foglio ${aperto.codice} da concludere. Aprilo da Nuovo prima di crearne un altro.`,
+      };
+    }
     const stamp = new Date();
     const codice = `FIMP-${prefixLottoDaData(stamp)}-${formatHex5Local(
       Math.floor(Math.random() * 0xfffff) + 1
@@ -1109,6 +1240,21 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
       success: false,
       error: e instanceof Error ? e.message : "Confezionamenti non salvati.",
     };
+  }
+
+  if (lottoGiaCreato) {
+    const rinnovate = await rinnovaUnitaSeConfezioniCambiate(
+      supabase,
+      id,
+      auth.userId,
+      letteraEsistente,
+      confezioniPrecedenti,
+      v.confezioni.map((r) => ({
+        confezionamentoId: r.confezionamentoId,
+        quantitaConfezioni: r.quantitaConfezioni,
+      }))
+    );
+    if (!rinnovate.success) return rinnovate;
   }
 
   void writeAuditLog({
@@ -1441,6 +1587,74 @@ async function ensureUnitaIngressoMp(
   return { success: true, lettera, created: rows.length };
 }
 
+function improntaConfezioni(
+  righe: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
+): string {
+  return righe
+    .map((r) => `${r.confezionamentoId}:${r.quantitaConfezioni}`)
+    .sort()
+    .join("|");
+}
+
+async function rinnovaUnitaSeConfezioniCambiate(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  foglioId: string,
+  userId: string,
+  letteraEsistente: string | null | undefined,
+  precedenti: Array<{ confezionamentoId: string; quantitaConfezioni: number }>,
+  successive: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
+): Promise<{ success: true } | { success: false; error: string }> {
+  if (improntaConfezioni(precedenti) === improntaConfezioni(successive)) {
+    return { success: true };
+  }
+  const { data: usate } = await supabase
+    .from("produzione_fogli_ingresso_unita")
+    .select("id")
+    .eq("foglio_id", foglioId)
+    .is("deleted_at", null)
+    .or("usato_at.not.is.null,documento_stato.eq.usato")
+    .limit(1);
+  if ((usate ?? []).length > 0) {
+    return {
+      success: false,
+      error:
+        "Il confezionamento non si può cambiare: almeno un contenitore è già stato usato.",
+    };
+  }
+  const now = new Date().toISOString();
+  const { error: delErr } = await supabase
+    .from("produzione_fogli_ingresso_unita")
+    .update({
+      deleted_at: now,
+      deleted_by: userId,
+      updated_by: userId,
+      updated_at: now,
+    })
+    .eq("foglio_id", foglioId)
+    .is("deleted_at", null);
+  if (delErr) return { success: false, error: delErr.message };
+  const units = await ensureUnitaIngressoMp(
+    supabase,
+    foglioId,
+    userId,
+    letteraEsistente
+  );
+  if (!units.success) return units;
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_mp",
+    entity_id: foglioId,
+    action: "confezionamento_update",
+    actor_id: userId,
+    summary: "Aggiornato confezionamento e rigenerate le etichette contenitore",
+    payload: {
+      precedenti,
+      successive,
+      unita_create: units.created,
+    },
+  });
+  return { success: true };
+}
+
 export async function generaLottoIngressoMpAction(
   foglioId: string
 ): Promise<
@@ -1461,6 +1675,13 @@ export async function generaLottoIngressoMpAction(
   const foglio = row as FoglioRow;
   if (foglio.documento_stato === "chiuso") {
     return { success: false, error: "Foglio chiuso." };
+  }
+  const altroAperto = await trovaFoglioIngressoDaChiudere(supabase, foglioId);
+  if (altroAperto) {
+    return {
+      success: false,
+      error: `C'è già il foglio ${altroAperto.codice} da concludere. Aprilo da Nuovo prima di generarne un altro.`,
+    };
   }
   if (foglio.lotto_codice) {
     const units = await ensureUnitaIngressoMp(
@@ -1590,13 +1811,16 @@ async function aggiornaMedieConfezioni(
 
 export async function chiudiFoglioIngressoMpAction(
   foglioId: string
-): Promise<{ success: true } | { success: false; error: string }> {
+): Promise<
+  | { success: true; ddtInAttesa: boolean }
+  | { success: false; error: string }
+> {
   const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
   const { data } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .select(
-      "lotto_codice, documento_stato, versione, origine, fornitore_id, materia_prima_id, quantita, mezzo_id, autista_contatto_id, operatore_muletto_id, temp_area_ventilata_c, esito_ricevimento, note, nc_note, carico_lato_destro_path, carico_lato_sinistro_path"
+      "lotto_codice, documento_stato, versione, origine, fornitore_id, materia_prima_id, quantita, mezzo_id, autista_contatto_id, operatore_muletto_id, temp_area_ventilata_c, esito_ricevimento, note, nc_note, carico_lato_destro_path, carico_lato_sinistro_path, ddt_produttore, ddt_file_path"
     )
     .eq("id", foglioId)
     .is("deleted_at", null)
@@ -1667,9 +1891,19 @@ export async function chiudiFoglioIngressoMpAction(
       lotto_codice: row.lotto_codice,
       firmato_nome: firmatoNome,
       valutazione: row.esito_ricevimento,
+      ddt_in_attesa: !foglioDdtCompleto({
+        ddtProduttore: row.ddt_produttore,
+        ddtFilePath: row.ddt_file_path,
+      }),
     },
   });
-  return { success: true };
+  return {
+    success: true,
+    ddtInAttesa: !foglioDdtCompleto({
+      ddtProduttore: row.ddt_produttore,
+      ddtFilePath: row.ddt_file_path,
+    }),
+  };
 }
 
 export async function uploadIngressoMpFileAction(
@@ -1724,15 +1958,49 @@ export async function attachDdtFoglioAction(input: {
 }): Promise<{ success: true } | { success: false; error: string }> {
   const { auth } = await requireFoglioIngressoMpAccess();
   const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("documento_stato, firmato_at, ddt_produttore, ddt_file_path")
+    .eq("id", input.foglioId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!existing) return { success: false, error: "Foglio non trovato." };
+  const row = existing as {
+    documento_stato: string;
+    firmato_at: string | null;
+    ddt_produttore: string | null;
+    ddt_file_path: string | null;
+  };
+  const chiuso = row.documento_stato === "chiuso" || Boolean(row.firmato_at);
+  if (
+    chiuso &&
+    !foglioDdtInAttesa({
+      documentoStato: row.documento_stato,
+      firmatoAt: row.firmato_at,
+      ddtProduttore: row.ddt_produttore,
+      ddtFilePath: row.ddt_file_path,
+    })
+  ) {
+    return { success: false, error: "Il foglio chiuso non è modificabile." };
+  }
   const { error } = await supabase
     .from("produzione_fogli_ingresso_mp")
     .update({
       ddt_file_path: input.path,
       ddt_file_name: input.fileName,
       updated_by: auth.userId,
+      updated_at: new Date().toISOString(),
     })
     .eq("id", input.foglioId);
   if (error) return { success: false, error: error.message };
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_mp",
+    entity_id: input.foglioId,
+    action: "ddt_attach",
+    actor_id: auth.userId,
+    summary: "Allegato DDT del foglio ingresso MP",
+    payload: { ddt_file_path: input.path },
+  });
   return { success: true };
 }
 

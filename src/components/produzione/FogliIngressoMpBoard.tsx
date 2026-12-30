@@ -7,7 +7,7 @@ import { listFogliIngressoMpAction } from "@/app/actions/produzione-ingresso-mp"
 import { IngressoMpLottoPrintModal } from "@/components/produzione/IngressoMpLottoPrintModal";
 import {
   labelOrigineIngresso,
-  labelStatoIngresso,
+  labelStatoFoglioIngresso,
   type FoglioIngressoMp,
 } from "@/lib/produzione/fogli-ingresso-mp";
 import { PageLoading } from "@/components/ui/BusyIndicator";
@@ -56,8 +56,8 @@ export function FogliIngressoMpBoard({ storico = false }: Props) {
     <div className="space-y-4">
       <p className="text-sm text-[var(--muted)]">
         {storico
-          ? "Fogli ingresso MP chiusi: arrivi produttore e fogli Codice MP Lavorata creati da carico/settaggio magazzino."
-          : "Bozze e fogli registrati ancora aperti."}
+          ? "Fogli ingresso MP approvati e completi, più i fogli Codice MP Lavorata creati da carico/settaggio magazzino."
+          : "Fogli ancora da firmare e fogli approvati con DDT in attesa."}
       </p>
       {error ? (
         <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -89,7 +89,7 @@ export function FogliIngressoMpBoard({ storico = false }: Props) {
                 <tr key={f.id} className="border-t border-[var(--border)]">
                   <td className="px-4 py-3 font-medium">{f.codice}</td>
                   <td className="px-4 py-3">
-                    {labelStatoIngresso(f.documentoStato)} · v{f.versione}
+                    {labelStatoFoglioIngresso(f)} · v{f.versione}
                   </td>
                   <td className="px-4 py-3">
                     <span
