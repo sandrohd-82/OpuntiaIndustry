@@ -131,6 +131,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   >(null);
   const [fotoNc, setFotoNc] = useState<FoglioIngressoNcFoto[]>([]);
   const [ncPickerKey, setNcPickerKey] = useState(0);
+  const [ncFotoAperto, setNcFotoAperto] = useState(false);
   const [arrivatoAt, setArrivatoAt] = useState(nowLocal());
   const [mezzoId, setMezzoId] = useState("");
   const [autistaId, setAutistaId] = useState("");
@@ -1607,12 +1608,16 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           </div>
         ) : null}
         {mezzoId ? (
-          <div className="space-y-3 rounded-lg bg-slate-50 p-3">
-            <p className="text-sm font-medium">Foto non conformità del mezzo</p>
-            <p className="text-xs text-[var(--muted)]">
-              Facoltative. Carica una o più foto solo se sul mezzo ci sono non
-              conformità.
-            </p>
+          <div className="space-y-3">
+            {!locked ? (
+              <button
+                type="button"
+                onClick={() => setNcFotoAperto(true)}
+                className="text-sm text-[var(--primary)] underline"
+              >
+                Carica foto Non Conformità
+              </button>
+            ) : null}
             {fotoNc.length > 0 ? (
               <div className="grid gap-3 sm:grid-cols-2">
                 {fotoNc.map((f) => (
@@ -1664,14 +1669,14 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
                 ))}
               </div>
             ) : null}
-            {!locked ? (
+            {!locked && ncFotoAperto ? (
               <IngressoMpFotoPicker
                 key={ncPickerKey}
                 kind="nc_mezzo"
                 ownerId={item?.id ?? uploadOwner}
                 variant="previewBox"
                 testMode={testMode}
-                emptyLabel="Carica foto Non Conformità"
+                emptyLabel="Anteprima foto"
                 onUploaded={(path, fileName, url) => {
                   const locale: FoglioIngressoNcFoto = {
                     id: `test-${crypto.randomUUID()}`,
