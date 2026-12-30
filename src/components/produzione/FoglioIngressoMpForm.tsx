@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSegnaDatiPagina } from "@/components/diagnostica/SegnaContenuto";
 import { usePathname, useRouter } from "next/navigation";
 import { FaPlus, FaTrash } from "react-icons/fa6";
 import {
+  aggiornaLottoEFogliIngressoMpAction,
   anteprimaMezzoIngressoAction,
   attachCaricoFotoFoglioAction,
   attachDdtFoglioAction,
@@ -36,7 +37,9 @@ import {
   FOGLIO_INGRESSO_TEST_KEY,
   MEZZO_FOTO_KINDS,
   MEZZO_FOTO_LABEL,
+  confezioniPronteDaRigheForm,
   foglioDdtInAttesa,
+  improntaConfezioniIngresso,
   labelOrigineIngresso,
   labelStatoFoglioIngresso,
   type ConfezionamentoMp,
@@ -155,6 +158,8 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const [autistiLocali, setAutistiLocali] = useState<Set<string>>(
     () => new Set()
   );
+  const syncLottoSeq = useRef(0);
+  const improntaLottoSincronizzata = useRef("");
 
   const fornitore = fornitori.find((f) => f.id === fornitoreId);
   const mezzoAzienda = fornitori.find((f) => f.id === mezzoAziendaId);
@@ -315,6 +320,12 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           }))
         : [{ confezionamentoId: "", quantitaConfezioni: "" }]
     );
+    improntaLottoSincronizzata.current = `${isoToLocal(next.arrivatoAt)}|${improntaConfezioniIngresso(
+      next.confezioni.map((r) => ({
+        confezionamentoId: r.confezionamentoId,
+        quantitaConfezioni: r.quantitaConfezioni,
+      }))
+    )}`;
     setCaricoDestroPath(next.caricoLatoDestroPath);
     setCaricoDestroName(next.caricoLatoDestroName);
     setCaricoSinistroPath(next.caricoLatoSinistroPath);
@@ -341,6 +352,15 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   }
 
   const lottoMostrato = testLotto || item?.lottoCodice || null;
+  const confezioniPronte = confezioniPronteDaRigheForm(righe);
+  const improntaLive = confezioniPronte
+    ? `${arrivatoAt}|${improntaConfezioniIngresso(confezioniPronte)}`
+    : "";
+  const fogliDaAggiornare = Boolean(
+    lottoMostrato &&
+      improntaLive &&
+      improntaLive !== improntaLottoSincronizzata.current
+  );
   const unitaAnteprima = useMemo(
     () =>
       buildAnteprimaUnita({
@@ -367,8 +387,9 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       catalogo,
     ]
   );
-  const unitaFogli =
-    item?.unita && item.unita.length > 0
+  const unitaFogli = fogliDaAggiornare
+    ? unitaAnteprima
+    : item?.unita && item.unita.length > 0
       ? item.unita
       : testUnita.length > 0
         ? testUnita
@@ -378,10 +399,18 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
     testLettera ||
     unitaFogli[0]?.gruppoLettera ||
     peekLettera;
-  const fogliEmesse = Boolean(
-    (item?.unita && item.unita.length > 0) ||
-      (testMode && testUnita.length > 0 && testLotto)
-  );
+  const fogliEmesse =
+    !fogliDaAggiornare &&
+    Boolean(
+      (item?.unita && item.unita.length > 0) ||
+        (testMode && testUnita.length > 0 && testLotto)
+    );
+  const arrivoPdf = (() => {
+    const d = new Date(arrivatoAt);
+    return Number.isNaN(d.getTime())
+      ? item?.arrivatoAt ?? new Date().toISOString()
+      : d.toISOString();
+  })();
 
   const payload = useMemo(
     () => ({
@@ -463,6 +492,104 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
     };
   }
 
+  function segnaLottoSincronizzato(
+    arrivo: string,
+    confezioni: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
+  ) {
+    improntaLottoSincronizzata.current = `${arrivo}|${improntaConfezioniIngresso(
+      confezioni
+    )}`;
+  }
+
+  async function sincronizzaLottoEFogli() {
+    if (locked || !lottoMostrato) return;
+    const pronte = confezioniPronteDaRigheForm(righe);
+    if (!pronte) return;
+    const impronta = `${arrivatoAt}|${improntaConfezioniIngresso(pronte)}`;
+    if (impronta === improntaLottoSincronizzata.current) return;
+    const seq = ++syncLottoSeq.current;
+    setBusy(true);
+    setError(null);
+    if (testMode) {
+      const res = await provaFoglioIngressoMpAction(
+        provaInput({ generaLotto: true })
+      );
+      if (seq !== syncLottoSeq.current) return;
+      setBusy(false);
+      if (!res.success) {
+        setError(res.error);
+        return;
+      }
+      setTestLotto(res.lottoCodice);
+      setTestLettera(res.lettera);
+      setTestUnita(res.unita);
+      segnaLottoSincronizzato(arrivatoAt, pronte);
+      setTestNotice(
+        `${res.messaggio} Lotto e fogli PDF aggiornati in anteprima, senza salvataggio.`
+      );
+      return;
+    }
+    if (!item?.id) {
+      setBusy(false);
+      return;
+    }
+    const res = await aggiornaLottoEFogliIngressoMpAction({
+      foglioId: item.id,
+      arrivatoAt,
+      confezioni: pronte,
+    });
+    if (seq !== syncLottoSeq.current) return;
+    setBusy(false);
+    if (!res.success) {
+      setError(res.error);
+      if (item) {
+        setArrivatoAt(isoToLocal(item.arrivatoAt));
+        setRighe(
+          item.confezioni.length
+            ? item.confezioni.map((r) => ({
+                confezionamentoId: r.confezionamentoId,
+                quantitaConfezioni: String(r.quantitaConfezioni),
+              }))
+            : [{ confezionamentoId: "", quantitaConfezioni: "" }]
+        );
+        segnaLottoSincronizzato(
+          isoToLocal(item.arrivatoAt),
+          item.confezioni.map((r) => ({
+            confezionamentoId: r.confezionamentoId,
+            quantitaConfezioni: r.quantitaConfezioni,
+          }))
+        );
+      }
+      return;
+    }
+    setItem(res.item);
+    setArrivatoAt(isoToLocal(res.item.arrivatoAt));
+    segnaLottoSincronizzato(
+      isoToLocal(res.item.arrivatoAt),
+      res.item.confezioni.map((r) => ({
+        confezionamentoId: r.confezionamentoId,
+        quantitaConfezioni: r.quantitaConfezioni,
+      }))
+    );
+    void peekIngressoMpLetteraAction().then((peek) => {
+      if (peek.success) {
+        setPeekLettera(peek.lettera);
+        setPeekPrimoNumero(peek.prossimoNumero);
+      }
+    });
+    if (
+      res.item.lottoCodice &&
+      item.lottoCodice &&
+      res.item.lottoCodice !== item.lottoCodice
+    ) {
+      setAvviso(
+        `Lotto aggiornato a ${res.item.lottoCodice}. I fogli PDF sono stati ricalcolati.`
+      );
+    } else {
+      setAvviso("Fogli PDF aggiornati.");
+    }
+  }
+
   async function salva(): Promise<FoglioIngressoMp | null> {
     setBusy(true);
     setError(null);
@@ -540,6 +667,35 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       el?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
+
+  useEffect(() => {
+    if (locked || !lottoMostrato) return;
+    const pronte = confezioniPronteDaRigheForm(righe);
+    if (!pronte) return;
+    const impronta = `${arrivatoAt}|${improntaConfezioniIngresso(pronte)}`;
+    if (impronta === improntaLottoSincronizzata.current) return;
+    const prev = improntaLottoSincronizzata.current;
+    const sep = prev.indexOf("|");
+    const prevArrivo = sep >= 0 ? prev.slice(0, sep) : "";
+    const prevIds = (sep >= 0 ? prev.slice(sep + 1) : "")
+      .split("|")
+      .map((p) => p.split(":")[0])
+      .filter(Boolean)
+      .sort()
+      .join("|");
+    const liveIds = pronte
+      .map((r) => r.confezionamentoId)
+      .sort()
+      .join("|");
+    const soloQuantita = prevArrivo === arrivatoAt && prevIds === liveIds;
+    const delay = soloQuantita ? 400 : 0;
+    const timer = window.setTimeout(() => {
+      void sincronizzaLottoEFogli();
+    }, delay);
+    return () => window.clearTimeout(timer);
+    // Sincronizza appena cambia un parametro di lotto o confezionamento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrivatoAt, righe, locked, lottoMostrato, testMode, item?.id]);
 
   useEffect(() => {
     if (campiRossi.length === 0) return;
@@ -660,6 +816,10 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       setTestLotto(res.lottoCodice);
       setTestLettera(res.lettera);
       setTestUnita(res.unita);
+      segnaLottoSincronizzato(
+        arrivatoAt,
+        confezioniPronteDaRigheForm(righe) ?? []
+      );
       setGeneraAperto(false);
       setTestNotice(`${res.messaggio} Codice lotto in anteprima, senza salvataggio.`);
       return;
@@ -888,8 +1048,8 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold">
             {labelStatoFoglioIngresso(item)} · v{item.versione}
           </span>
-          {item.lottoCodice ? (
-            <span className="font-mono text-sm">{item.lottoCodice}</span>
+          {lottoMostrato ? (
+            <span className="font-mono text-sm">{lottoMostrato}</span>
           ) : null}
           {item.gruppoLettera ? (
             <span
@@ -1184,10 +1344,16 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         ) : null}
       </section>
 
+      {fogliDaAggiornare ? (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          Aggiornamento automatico di lotto e fogli PDF…
+        </p>
+      ) : null}
+
       {unitaFogli.length > 0 ? (
         <IngressoMpLottoEtichettaBox
           lotto={lottoMostrato}
-          arrivatoAt={item?.arrivatoAt ?? new Date(arrivatoAt).toISOString()}
+          arrivatoAt={arrivoPdf}
           lettera={letteraFogli}
           unita={unitaFogli}
           emesse={fogliEmesse}
@@ -1198,7 +1364,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         <h3 className="text-sm font-semibold">8. Data e ora arrivo</h3>
         <input
           type="datetime-local"
-          disabled={identitaLocked}
+          disabled={locked}
           value={arrivatoAt}
           onChange={(e) => setArrivatoAt(e.target.value)}
           className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
@@ -1565,7 +1731,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       {lottoMostrato && unitaFogli.length === 0 ? (
         <IngressoMpLottoEtichettaBox
           lotto={lottoMostrato}
-          arrivatoAt={item?.arrivatoAt ?? new Date(arrivatoAt).toISOString()}
+          arrivatoAt={arrivoPdf}
           lettera={letteraFogli}
           unita={[]}
           emesse={false}

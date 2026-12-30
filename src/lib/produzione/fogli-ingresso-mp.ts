@@ -69,6 +69,46 @@ export function isValidLottoIngressoMp(raw: string): boolean {
   return dt.getFullYear() === aa && dt.getMonth() === mm - 1 && dt.getDate() === gg;
 }
 
+export function lottoAllineatoAdArrivo(
+  lotto: string | null | undefined,
+  arrivatoAt: string | Date
+): boolean {
+  const codice = String(lotto ?? "")
+    .trim()
+    .toUpperCase();
+  if (!isValidLottoIngressoMp(codice)) return false;
+  const d = arrivatoAt instanceof Date ? arrivatoAt : new Date(arrivatoAt);
+  if (Number.isNaN(d.getTime())) return false;
+  return codice.startsWith(prefixLottoDaData(d));
+}
+
+export function improntaConfezioniIngresso(
+  righe: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
+): string {
+  return righe
+    .filter((r) => r.confezionamentoId && r.quantitaConfezioni > 0)
+    .map((r) => `${r.confezionamentoId}:${Math.trunc(r.quantitaConfezioni)}`)
+    .sort()
+    .join("|");
+}
+
+export function confezioniPronteDaRigheForm(
+  righe: Array<{ confezionamentoId: string; quantitaConfezioni: string }>
+): Array<{ confezionamentoId: string; quantitaConfezioni: number }> | null {
+  const out: Array<{ confezionamentoId: string; quantitaConfezioni: number }> =
+    [];
+  for (const r of righe) {
+    if (!r.confezionamentoId) continue;
+    const n = Number(String(r.quantitaConfezioni).replace(",", ".").trim());
+    if (!Number.isFinite(n) || n < 1) return null;
+    out.push({
+      confezionamentoId: r.confezionamentoId,
+      quantitaConfezioni: Math.trunc(n),
+    });
+  }
+  return out.length > 0 ? out : null;
+}
+
 export function labelStatoIngresso(stato: IngressoMpStato): string {
   if (stato === "bozza") return "Bozza";
   if (stato === "registrato") return "Registrato";

@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import {
+  confezioniPronteDaRigheForm,
   foglioDdtCompleto,
   foglioDdtInAttesa,
   foglioIngressoAncoraDaChiudere,
+  improntaConfezioniIngresso,
   labelStatoFoglioIngresso,
+  lottoAllineatoAdArrivo,
+  prefixLottoDaData,
 } from "./fogli-ingresso-mp";
 
 assert.equal(
@@ -60,4 +64,29 @@ assert.equal(
     ddtFilePath: null,
   }),
   "Approvato · DDT in attesa"
+);
+
+const arrivo = new Date(2026, 11, 30, 9, 15);
+assert.equal(prefixLottoDaData(arrivo), "301226");
+assert.equal(lottoAllineatoAdArrivo("3012260000A", arrivo), true);
+assert.equal(lottoAllineatoAdArrivo("2912260000A", arrivo), false);
+assert.equal(
+  improntaConfezioniIngresso([
+    { confezionamentoId: "b", quantitaConfezioni: 2 },
+    { confezionamentoId: "a", quantitaConfezioni: 1 },
+  ]),
+  "a:1|b:2"
+);
+assert.deepEqual(
+  confezioniPronteDaRigheForm([
+    { confezionamentoId: "c1", quantitaConfezioni: "3" },
+    { confezionamentoId: "", quantitaConfezioni: "" },
+  ]),
+  [{ confezionamentoId: "c1", quantitaConfezioni: 3 }]
+);
+assert.equal(
+  confezioniPronteDaRigheForm([
+    { confezionamentoId: "c1", quantitaConfezioni: "" },
+  ]),
+  null
 );

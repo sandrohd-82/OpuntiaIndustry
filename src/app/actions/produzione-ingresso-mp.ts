@@ -14,8 +14,11 @@ import type { RubricaContatto, RubricaMansione } from "@/lib/rubrica/types";
 import { nextSequentialCodiceTarga } from "@/lib/amministrazione/codice-targa";
 import {
   composeLottoIngressoMp,
+  confezioneRigaSchema,
   foglioIngressoSaveSchema,
+  improntaConfezioniIngresso,
   isValidLottoIngressoMp,
+  lottoAllineatoAdArrivo,
   MEZZO_FOTO_KINDS,
   nextSeqFromLotti,
   nuovoAutistaSchema,
@@ -1109,7 +1112,7 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
     const { data: existing } = await supabase
       .from("produzione_fogli_ingresso_mp")
       .select(
-        "id, documento_stato, versione, lotto_codice, gruppo_lettera, firmato_at, ddt_produttore, ddt_file_path"
+        "id, documento_stato, versione, lotto_codice, gruppo_lettera, firmato_at, ddt_produttore, ddt_file_path, arrivato_at"
       )
       .eq("id", id)
       .is("deleted_at", null)
@@ -1123,6 +1126,7 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
       firmato_at: string | null;
       ddt_produttore: string | null;
       ddt_file_path: string | null;
+      arrivato_at: string;
     };
     const chiuso = row.documento_stato === "chiuso" || Boolean(row.firmato_at);
     if (chiuso) {
@@ -1243,6 +1247,13 @@ export async function saveFoglioIngressoMpAction(raw: unknown): Promise<
   }
 
   if (lottoGiaCreato) {
+    const lottoAggiornato = await ricalcolaLottoSeArrivoCambiato(
+      supabase,
+      id,
+      auth.userId,
+      v.arrivatoAt
+    );
+    if (!lottoAggiornato.success) return lottoAggiornato;
     const rinnovate = await rinnovaUnitaSeConfezioniCambiate(
       supabase,
       id,
@@ -1587,13 +1598,107 @@ async function ensureUnitaIngressoMp(
   return { success: true, lettera, created: rows.length };
 }
 
-function improntaConfezioni(
-  righe: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
-): string {
-  return righe
-    .map((r) => `${r.confezionamentoId}:${r.quantitaConfezioni}`)
-    .sort()
-    .join("|");
+async function unitaIngressoGiaUsate(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  foglioId: string
+): Promise<boolean> {
+  const { data: usate } = await supabase
+    .from("produzione_fogli_ingresso_unita")
+    .select("id")
+    .eq("foglio_id", foglioId)
+    .is("deleted_at", null)
+    .or("usato_at.not.is.null,documento_stato.eq.usato")
+    .limit(1);
+  return (usate ?? []).length > 0;
+}
+
+async function prossimoLottoDaArrivo(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  arrivatoAt: string | Date
+): Promise<{ success: true; lotto: string; prefix: string } | { success: false; error: string }> {
+  const arrivato = arrivatoAt instanceof Date ? arrivatoAt : new Date(arrivatoAt);
+  if (Number.isNaN(arrivato.getTime())) {
+    return { success: false, error: "Data e ora di arrivo non valide." };
+  }
+  const prefix = prefixLottoDaData(arrivato);
+  const { data: esistenti } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("lotto_codice")
+    .is("deleted_at", null)
+    .like("lotto_codice", `${prefix}%`);
+  const seq = nextSeqFromLotti(
+    ((esistenti ?? []) as Array<{ lotto_codice: string | null }>).map(
+      (r) => r.lotto_codice ?? ""
+    ),
+    prefix
+  );
+  const lotto = composeLottoIngressoMp(prefix, seq);
+  if (!isValidLottoIngressoMp(lotto)) {
+    return { success: false, error: "Formato lotto non valido." };
+  }
+  return { success: true, lotto, prefix };
+}
+
+async function ricalcolaLottoSeArrivoCambiato(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  foglioId: string,
+  userId: string,
+  arrivatoAt: string
+): Promise<{ success: true; lottoCodice: string | null } | { success: false; error: string }> {
+  const { data: row, error } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("id, lotto_codice, documento_stato, firmato_at")
+    .eq("id", foglioId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error || !row) {
+    return { success: false, error: error?.message ?? "Foglio non trovato." };
+  }
+  const foglio = row as {
+    lotto_codice: string | null;
+    documento_stato: string;
+    firmato_at: string | null;
+  };
+  if (foglio.documento_stato === "chiuso" || foglio.firmato_at) {
+    return { success: false, error: "Il foglio chiuso non è modificabile." };
+  }
+  const lottoAttuale = String(foglio.lotto_codice ?? "").trim();
+  if (!lottoAttuale) return { success: true, lottoCodice: null };
+  if (lottoAllineatoAdArrivo(lottoAttuale, arrivatoAt)) {
+    return { success: true, lottoCodice: lottoAttuale };
+  }
+  if (await unitaIngressoGiaUsate(supabase, foglioId)) {
+    return {
+      success: false,
+      error:
+        "La data di arrivo non si può cambiare: almeno un contenitore è già stato usato.",
+    };
+  }
+  const prossimo = await prossimoLottoDaArrivo(supabase, arrivatoAt);
+  if (!prossimo.success) return prossimo;
+  const { error: upErr } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .update({
+      lotto_codice: prossimo.lotto,
+      updated_by: userId,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", foglioId);
+  if (upErr) return { success: false, error: upErr.message };
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_mp",
+    entity_id: foglioId,
+    action: "lotto_recalculate",
+    actor_id: userId,
+    summary: `Ricalcolato lotto MP da ${lottoAttuale} a ${prossimo.lotto}`,
+    payload: {
+      lotto_precedente: lottoAttuale,
+      lotto_codice: prossimo.lotto,
+      prefix: prossimo.prefix,
+      arrivato_at: new Date(arrivatoAt).toISOString(),
+    },
+  });
+  return { success: true, lottoCodice: prossimo.lotto };
 }
 
 async function rinnovaUnitaSeConfezioniCambiate(
@@ -1604,17 +1709,13 @@ async function rinnovaUnitaSeConfezioniCambiate(
   precedenti: Array<{ confezionamentoId: string; quantitaConfezioni: number }>,
   successive: Array<{ confezionamentoId: string; quantitaConfezioni: number }>
 ): Promise<{ success: true } | { success: false; error: string }> {
-  if (improntaConfezioni(precedenti) === improntaConfezioni(successive)) {
+  if (
+    improntaConfezioniIngresso(precedenti) ===
+    improntaConfezioniIngresso(successive)
+  ) {
     return { success: true };
   }
-  const { data: usate } = await supabase
-    .from("produzione_fogli_ingresso_unita")
-    .select("id")
-    .eq("foglio_id", foglioId)
-    .is("deleted_at", null)
-    .or("usato_at.not.is.null,documento_stato.eq.usato")
-    .limit(1);
-  if ((usate ?? []).length > 0) {
+  if (await unitaIngressoGiaUsate(supabase, foglioId)) {
     return {
       success: false,
       error:
@@ -1653,6 +1754,183 @@ async function rinnovaUnitaSeConfezioniCambiate(
     },
   });
   return { success: true };
+}
+
+const aggiornaLottoEFogliSchema = z.object({
+  foglioId: z.string().uuid(),
+  arrivatoAt: z.string().min(1, "Data e ora arrivo obbligatorie"),
+  confezioni: z
+    .array(confezioneRigaSchema)
+    .min(1, "Aggiungi almeno un confezionamento"),
+});
+
+export async function aggiornaLottoEFogliIngressoMpAction(raw: unknown): Promise<
+  | { success: true; lottoCodice: string; item: FoglioIngressoMp }
+  | { success: false; error: string }
+> {
+  const { auth } = await requireFoglioIngressoMpAccess();
+  const parsed = aggiornaLottoEFogliSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Dati lotto non validi.",
+    };
+  }
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select(
+      "id, documento_stato, versione, lotto_codice, gruppo_lettera, firmato_at, arrivato_at"
+    )
+    .eq("id", v.foglioId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!existing) return { success: false, error: "Foglio non trovato." };
+  const row = existing as {
+    documento_stato: string;
+    versione: number;
+    lotto_codice: string | null;
+    gruppo_lettera: string | null;
+    firmato_at: string | null;
+    arrivato_at: string;
+  };
+  if (row.documento_stato === "chiuso" || row.firmato_at) {
+    return { success: false, error: "Il foglio chiuso non è modificabile." };
+  }
+  if (!row.lotto_codice) {
+    return { success: false, error: "Genera prima il codice lotto." };
+  }
+
+  const { data: confPrev } = await supabase
+    .from("produzione_fogli_ingresso_confezioni")
+    .select("confezionamento_id, quantita_confezioni")
+    .eq("foglio_id", v.foglioId)
+    .is("deleted_at", null);
+  const confezioniPrecedenti = (
+    (confPrev ?? []) as Array<{
+      confezionamento_id: string;
+      quantita_confezioni: number;
+    }>
+  ).map((r) => ({
+    confezionamentoId: r.confezionamento_id,
+    quantitaConfezioni: Number(r.quantita_confezioni) || 0,
+  }));
+  const confezioniSuccessive = v.confezioni.map((r) => ({
+    confezionamentoId: r.confezionamentoId,
+    quantitaConfezioni: r.quantitaConfezioni,
+  }));
+  const arrivoIso = new Date(v.arrivatoAt).toISOString();
+  if (Number.isNaN(new Date(v.arrivatoAt).getTime())) {
+    return { success: false, error: "Data e ora di arrivo non valide." };
+  }
+  const confezioniCambiate =
+    improntaConfezioniIngresso(confezioniPrecedenti) !==
+    improntaConfezioniIngresso(confezioniSuccessive);
+  const arrivoCambiato =
+    new Date(row.arrivato_at).toISOString() !== arrivoIso;
+  const lottoDaRicalcolare = !lottoAllineatoAdArrivo(
+    row.lotto_codice,
+    v.arrivatoAt
+  );
+  if (!confezioniCambiate && !arrivoCambiato && !lottoDaRicalcolare) {
+    const cur = await getFoglioIngressoMpAction(v.foglioId);
+    if (!cur.success) return cur;
+    return {
+      success: true,
+      lottoCodice: row.lotto_codice,
+      item: cur.item,
+    };
+  }
+  if (
+    (confezioniCambiate || lottoDaRicalcolare) &&
+    (await unitaIngressoGiaUsate(supabase, v.foglioId))
+  ) {
+    return {
+      success: false,
+      error:
+        "Lotto e fogli PDF non si possono aggiornare: almeno un contenitore è già stato usato.",
+    };
+  }
+
+  const now = new Date().toISOString();
+  const { error: upErr } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .update({
+      arrivato_at: arrivoIso,
+      versione: Number(row.versione ?? 1) + 1,
+      updated_by: auth.userId,
+      updated_at: now,
+    })
+    .eq("id", v.foglioId);
+  if (upErr) return { success: false, error: upErr.message };
+
+  if (confezioniCambiate) {
+    try {
+      await replaceConfezioni(
+        supabase,
+        v.foglioId,
+        auth.userId,
+        v.confezioni.map((r) => ({
+          id: r.id,
+          confezionamentoId: r.confezionamentoId,
+          quantitaConfezioni: r.quantitaConfezioni,
+          pesoKg: r.pesoKg ?? null,
+        }))
+      );
+    } catch (e) {
+      return {
+        success: false,
+        error: e instanceof Error ? e.message : "Confezionamenti non salvati.",
+      };
+    }
+  }
+
+  const lottoAggiornato = await ricalcolaLottoSeArrivoCambiato(
+    supabase,
+    v.foglioId,
+    auth.userId,
+    v.arrivatoAt
+  );
+  if (!lottoAggiornato.success) return lottoAggiornato;
+
+  if (confezioniCambiate) {
+    const rinnovate = await rinnovaUnitaSeConfezioniCambiate(
+      supabase,
+      v.foglioId,
+      auth.userId,
+      row.gruppo_lettera,
+      confezioniPrecedenti,
+      confezioniSuccessive
+    );
+    if (!rinnovate.success) return rinnovate;
+  }
+
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_mp",
+    entity_id: v.foglioId,
+    action: "lotto_fogli_sync",
+    actor_id: auth.userId,
+    summary: "Aggiornati lotto e fogli PDF dopo modifica di un parametro",
+    payload: {
+      arrivato_at: arrivoIso,
+      confezioni_cambiate: confezioniCambiate,
+      lotto_ricalcolato: lottoDaRicalcolare,
+      lotto_codice: lottoAggiornato.lottoCodice,
+    },
+  });
+
+  const cur = await getFoglioIngressoMpAction(v.foglioId);
+  if (!cur.success) return cur;
+  const lottoCodice = cur.item.lottoCodice ?? lottoAggiornato.lottoCodice;
+  if (!lottoCodice) {
+    return { success: false, error: "Codice lotto non aggiornato." };
+  }
+  return {
+    success: true,
+    lottoCodice,
+    item: cur.item,
+  };
 }
 
 export async function generaLottoIngressoMpAction(
@@ -2222,25 +2500,13 @@ export async function provaFoglioIngressoMpAction(raw: unknown): Promise<
   }
 
   let lottoCodice = lottoEsistente;
-  if (generaLotto && !lottoCodice) {
-    const arrivato = new Date(v.arrivatoAt);
-    const prefix = prefixLottoDaData(arrivato);
-    const { data: esistenti } = await supabase
-      .from("produzione_fogli_ingresso_mp")
-      .select("lotto_codice")
-      .is("deleted_at", null)
-      .like("lotto_codice", `${prefix}%`);
-    const seq = nextSeqFromLotti(
-      ((esistenti ?? []) as Array<{ lotto_codice: string | null }>).map(
-        (r) => r.lotto_codice ?? ""
-      ),
-      prefix
-    );
-    const lotto = composeLottoIngressoMp(prefix, seq);
-    if (!isValidLottoIngressoMp(lotto)) {
-      return { success: false, error: "Formato lotto non valido." };
-    }
-    lottoCodice = lotto;
+  if (
+    generaLotto &&
+    (!lottoCodice || !lottoAllineatoAdArrivo(lottoCodice, v.arrivatoAt))
+  ) {
+    const prossimo = await prossimoLottoDaArrivo(supabase, v.arrivatoAt);
+    if (!prossimo.success) return prossimo;
+    lottoCodice = prossimo.lotto;
   }
 
   if (chiudi && !lottoCodice) {
