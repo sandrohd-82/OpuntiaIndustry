@@ -9,7 +9,7 @@ import {
   anteprimaMezzoIngressoAction,
   attachCaricoFotoFoglioAction,
   attachDdtFoglioAction,
-  attachMezzoFotoAction,
+  attachFoglioNcFotoAction,
   chiudiFoglioIngressoMpAction,
   createMezzoIngressoAction,
   generaLottoIngressoMpAction,
@@ -21,6 +21,7 @@ import {
   listMezziIngressoAction,
   listOperatoriIngressoAction,
   provaFoglioIngressoMpAction,
+  rimuoviFoglioNcFotoAction,
   saveFoglioIngressoMpAction,
   signedIngressoMpUrlAction,
 } from "@/app/actions/produzione-ingresso-mp";
@@ -35,8 +36,6 @@ import { BusySpinner, PageLoading } from "@/components/ui/BusyIndicator";
 import { SelectMenu } from "@/components/ui/SelectMenu";
 import {
   FOGLIO_INGRESSO_TEST_KEY,
-  MEZZO_FOTO_KINDS,
-  MEZZO_FOTO_LABEL,
   confezioniPronteDaRigheForm,
   foglioDdtInAttesa,
   improntaConfezioniIngresso,
@@ -44,7 +43,7 @@ import {
   labelStatoFoglioIngresso,
   type ConfezionamentoMp,
   type FoglioIngressoMp,
-  type MezzoFotoKind,
+  type FoglioIngressoNcFoto,
   type MezzoIngresso,
   type QuantitaTipoIngresso,
 } from "@/lib/produzione/fogli-ingresso-mp";
@@ -130,6 +129,8 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const [caricoSinistroPreview, setCaricoSinistroPreview] = useState<
     string | null
   >(null);
+  const [fotoNc, setFotoNc] = useState<FoglioIngressoNcFoto[]>([]);
+  const [ncPickerKey, setNcPickerKey] = useState(0);
   const [arrivatoAt, setArrivatoAt] = useState(nowLocal());
   const [mezzoId, setMezzoId] = useState("");
   const [autistaId, setAutistaId] = useState("");
@@ -352,6 +353,17 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       });
     } else {
       setCaricoSinistroPreview(null);
+    }
+    const foto = next.fotoNc ?? [];
+    setFotoNc(foto);
+    for (const f of foto) {
+      if (!f.path || f.path.startsWith("test://")) continue;
+      void signedIngressoMpUrlAction(f.path).then((u) => {
+        if (!u.success) return;
+        setFotoNc((cur) =>
+          cur.map((x) => (x.id === f.id ? { ...x, previewUrl: u.url } : x))
+        );
+      });
     }
   }
 
@@ -624,16 +636,42 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       return null;
     }
     const res = await saveFoglioIngressoMpAction(payload);
-    setBusy(false);
     if (!res.success) {
+      setBusy(false);
       setError(res.error);
       return null;
     }
-    applyItem(res.item);
-    if (!foglioId) {
-      router.replace(`${basePath}/nuovo?id=${res.item.id}`);
+    const pendenti = fotoNc.filter(
+      (f) => f.id.startsWith("test-") && f.path && !f.path.startsWith("test://")
+    );
+    for (const f of pendenti) {
+      const attached = await attachFoglioNcFotoAction({
+        foglioId: res.item.id,
+        path: f.path,
+        fileName: f.fileName,
+      });
+      if (!attached.success) {
+        setBusy(false);
+        setError(attached.error);
+        applyItem(res.item);
+        return null;
+      }
     }
-    return res.item;
+    const aggiornato =
+      pendenti.length > 0
+        ? await getFoglioIngressoMpAction(res.item.id)
+        : res;
+    setBusy(false);
+    if (!aggiornato.success) {
+      setError(aggiornato.error);
+      applyItem(res.item);
+      return res.item;
+    }
+    applyItem(aggiornato.item);
+    if (!foglioId) {
+      router.replace(`${basePath}/nuovo?id=${aggiornato.item.id}`);
+    }
+    return aggiornato.item;
   }
 
   async function salvaParziale() {
@@ -1568,29 +1606,104 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             </button>
           </div>
         ) : null}
-        {mezzoId
-          ? MEZZO_FOTO_KINDS.map((kind: MezzoFotoKind) => (
-              <div key={kind} className="rounded-lg bg-slate-50 p-3">
-                <p className="mb-2 text-sm font-medium">{MEZZO_FOTO_LABEL[kind]}</p>
-                {!locked ? (
-                  <IngressoMpFotoPicker
-                    kind={`mezzo_${kind}`}
-                    ownerId={mezzoId}
-                    testMode={testMode}
-                    onUploaded={(path, fileName) => {
-                      if (testMode) return;
-                      void attachMezzoFotoAction({
-                        mezzoId,
-                        kind,
-                        path,
-                        fileName,
-                      });
-                    }}
-                  />
-                ) : null}
+        {mezzoId ? (
+          <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+            <p className="text-sm font-medium">Foto non conformità del mezzo</p>
+            <p className="text-xs text-[var(--muted)]">
+              Facoltative. Carica una o più foto solo se sul mezzo ci sono non
+              conformità.
+            </p>
+            {fotoNc.length > 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {fotoNc.map((f) => (
+                  <div
+                    key={f.id}
+                    className="space-y-2 rounded-lg border border-[var(--border)] bg-white p-2"
+                  >
+                    {f.previewUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={f.previewUrl}
+                        alt={f.fileName || "Foto non conformità"}
+                        className="max-h-40 w-full rounded object-contain"
+                      />
+                    ) : (
+                      <p className="text-xs text-[var(--muted)]">
+                        {f.fileName || "Foto caricata"}
+                      </p>
+                    )}
+                    {!locked ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (testMode || f.id.startsWith("test-")) {
+                            setFotoNc((cur) => cur.filter((x) => x.id !== f.id));
+                            return;
+                          }
+                          if (!item?.id) {
+                            setFotoNc((cur) => cur.filter((x) => x.id !== f.id));
+                            return;
+                          }
+                          void rimuoviFoglioNcFotoAction({
+                            foglioId: item.id,
+                            fotoId: f.id,
+                          }).then((res) => {
+                            if (!res.success) {
+                              setError(res.error);
+                              return;
+                            }
+                            setFotoNc((cur) => cur.filter((x) => x.id !== f.id));
+                          });
+                        }}
+                        className="text-xs text-red-700 underline"
+                      >
+                        Togli foto
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
               </div>
-            ))
-          : null}
+            ) : null}
+            {!locked ? (
+              <IngressoMpFotoPicker
+                key={ncPickerKey}
+                kind="nc_mezzo"
+                ownerId={item?.id ?? uploadOwner}
+                variant="previewBox"
+                testMode={testMode}
+                emptyLabel="Carica foto Non Conformità"
+                onUploaded={(path, fileName, url) => {
+                  const locale: FoglioIngressoNcFoto = {
+                    id: `test-${crypto.randomUUID()}`,
+                    path,
+                    fileName,
+                    previewUrl: url,
+                  };
+                  if (testMode || !item?.id) {
+                    setFotoNc((cur) => [...cur, locale]);
+                    setNcPickerKey((n) => n + 1);
+                    return;
+                  }
+                  void attachFoglioNcFotoAction({
+                    foglioId: item.id,
+                    path,
+                    fileName,
+                  }).then((res) => {
+                    if (!res.success) {
+                      setError(res.error);
+                      return;
+                    }
+                    setFotoNc((cur) => [
+                      ...cur,
+                      { ...res.item, previewUrl: url },
+                    ]);
+                    setNcPickerKey((n) => n + 1);
+                  });
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section

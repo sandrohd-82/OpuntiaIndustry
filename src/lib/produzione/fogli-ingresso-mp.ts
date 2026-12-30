@@ -183,6 +183,13 @@ export type MezzoIngresso = {
   foto: Array<{ id: string; kind: MezzoFotoKind; path: string; url?: string | null }>;
 };
 
+export type FoglioIngressoNcFoto = {
+  id: string;
+  path: string;
+  fileName: string;
+  previewUrl?: string | null;
+};
+
 export type ConfezioneRiga = {
   id?: string;
   confezionamentoId: string;
@@ -242,6 +249,7 @@ export type FoglioIngressoMp = {
   gruppoLettera: string | null;
   confezioni: ConfezioneRiga[];
   unita: IngressoMpUnita[];
+  fotoNc: FoglioIngressoNcFoto[];
   createdAt: string;
 };
 
@@ -338,4 +346,10 @@ export const nuovoAutistaSchema = z.object({
   note: z.string().trim().max(500).optional().default(""),
   fornitoreId: z.string().uuid(),
   fornitoreLabel: z.string().trim().min(1).max(200),
+});
+
+export const correggiAutistaSchema = z.object({
+  id: z.string().uuid(),
+  nome: z.string().trim().min(1, "Inserisci il nome").max(80),
+  cognome: z.string().trim().min(1, "Inserisci il cognome").max(80),
 });

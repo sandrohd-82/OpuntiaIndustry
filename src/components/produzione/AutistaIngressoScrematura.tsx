@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FaMagnifyingGlass } from "react-icons/fa6";
 import {
+  correggiAutistaIngressoAction,
   createAutistaIngressoAction,
   listContattiIngressoRubricaAction,
   listMansioniIngressoRubricaAction,
@@ -25,6 +26,7 @@ type Props = {
   onTestNotice?: (msg: string) => void;
   onError?: (msg: string) => void;
   onCreated?: (item: RubricaContatto) => void;
+  onCorrected?: (item: RubricaContatto) => void;
 };
 
 export function AutistaIngressoScrematura({
@@ -38,12 +40,17 @@ export function AutistaIngressoScrematura({
   onTestNotice,
   onError,
   onCreated,
+  onCorrected,
 }: Props) {
   const [mansioni, setMansioni] = useState<RubricaMansione[]>([]);
   const [nuovoNome, setNuovoNome] = useState("");
   const [nuovoCognome, setNuovoCognome] = useState("");
   const [nuovoTelefono, setNuovoTelefono] = useState("");
   const [salvandoAutista, setSalvandoAutista] = useState(false);
+  const [correggiAperto, setCorreggiAperto] = useState(false);
+  const [correggiNome, setCorreggiNome] = useState("");
+  const [correggiCognome, setCorreggiCognome] = useState("");
+  const [salvandoCorrezione, setSalvandoCorrezione] = useState(false);
   const [filtro, setFiltro] = useState("");
   const [contatti, setContatti] = useState<RubricaContatto[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -184,13 +191,111 @@ export function AutistaIngressoScrematura({
       </SelectMenu>
 
       {!locked ? (
-        <button
-          type="button"
-          onClick={() => setShowRubrica(true)}
-          className="text-sm text-[var(--primary)] underline"
-        >
-          + Nuovo autista
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => setShowRubrica(true)}
+            className="text-sm text-[var(--primary)] underline"
+          >
+            + Nuovo autista
+          </button>
+          {value ? (
+            <button
+              type="button"
+              onClick={() => {
+                const cur = selected ?? contatti.find((c) => c.id === value);
+                setCorreggiNome(cur?.nome ?? "");
+                setCorreggiCognome(cur?.cognome ?? "");
+                setCorreggiAperto(true);
+              }}
+              className="text-sm text-[var(--primary)] underline"
+            >
+              Correggi nome
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {correggiAperto && value && !locked ? (
+        <div className="space-y-2 rounded-xl border border-[var(--border)] bg-white p-3">
+          <p className="text-sm font-semibold">Correggi nome autista</p>
+          <input
+            value={correggiNome}
+            onChange={(e) => setCorreggiNome(e.target.value)}
+            placeholder="Nome"
+            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+          />
+          <input
+            value={correggiCognome}
+            onChange={(e) => setCorreggiCognome(e.target.value)}
+            placeholder="Cognome"
+            className="w-full rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={salvandoCorrezione}
+              onClick={() => {
+                if (testMode) {
+                  onTestNotice?.(
+                    "In modalità test la correzione del nome non viene salvata."
+                  );
+                  setCorreggiAperto(false);
+                  return;
+                }
+                setSalvandoCorrezione(true);
+                void correggiAutistaIngressoAction({
+                  id: value,
+                  nome: correggiNome,
+                  cognome: correggiCognome,
+                }).then((res) => {
+                  setSalvandoCorrezione(false);
+                  if (!res.success) {
+                    onError?.(res.error);
+                    return;
+                  }
+                  const aggiornato = contatti.find((c) => c.id === res.id);
+                  const next = {
+                    ...(aggiornato ?? {
+                      id: res.id,
+                      telefono: "",
+                      email: "",
+                      rapporto: "referente",
+                      aziendaTipo: "fornitore",
+                      aziendaId: defaultAziendaId || null,
+                      aziendaLabel: defaultAziendaLabel,
+                      mansioneId: filtro || null,
+                      mansione: "Autista",
+                      note: "",
+                      indirizzo: "",
+                      cap: "",
+                      citta: "",
+                      provincia: "",
+                    }),
+                    nome: res.nome,
+                    cognome: res.cognome,
+                  } as RubricaContatto;
+                  setContatti((cur) =>
+                    cur.map((c) => (c.id === next.id ? { ...c, ...next } : c))
+                  );
+                  onCorrected?.(next);
+                  onChange(next.id, next);
+                  setCorreggiAperto(false);
+                });
+              }}
+              className="rounded-lg bg-[var(--primary)] px-3 py-2 text-sm text-white"
+            >
+              Salva correzione
+            </button>
+            <button
+              type="button"
+              onClick={() => setCorreggiAperto(false)}
+              className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm"
+            >
+              Annulla
+            </button>
+          </div>
+        </div>
       ) : null}
 
       {showRubrica ? (

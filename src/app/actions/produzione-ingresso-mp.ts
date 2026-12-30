@@ -21,6 +21,7 @@ import {
   lottoAllineatoAdArrivo,
   MEZZO_FOTO_KINDS,
   nextSeqFromLotti,
+  correggiAutistaSchema,
   nuovoAutistaSchema,
   nuovoFornitoreRapidoSchema,
   nuovoMezzoSchema,
@@ -30,6 +31,7 @@ import {
   type ConfezionamentoMp,
   type ConfezioneRiga,
   type FoglioIngressoMp,
+  type FoglioIngressoNcFoto,
   type IngressoMpOrigine,
   type IngressoMpStato,
   type MezzoFotoKind,
@@ -103,6 +105,7 @@ function mapFoglio(
     operatoreLabel: string | null;
     confezioni: ConfezioneRiga[];
     unita: IngressoMpUnita[];
+    fotoNc: FoglioIngressoNcFoto[];
     prodottoProprioLabel?: string | null;
   }
 ): FoglioIngressoMp {
@@ -167,6 +170,7 @@ function mapFoglio(
     gruppoLettera: r.gruppo_lettera ?? null,
     confezioni: extra.confezioni,
     unita: extra.unita,
+    fotoNc: extra.fotoNc,
     createdAt: r.created_at,
   };
 }
@@ -208,7 +212,7 @@ async function hydrateFogli(
     ),
   ];
 
-  const [forn, mp, mezzi, autisti, ops, confs, prods, unitaRows] = await Promise.all([
+  const [forn, mp, mezzi, autisti, ops, confs, prods, unitaRows, ncFotoRows] = await Promise.all([
     fornIds.length
       ? supabase
           .from("fornitori")
@@ -250,6 +254,12 @@ async function hydrateFogli(
       .select(
         "id, foglio_id, confezione_id, confezionamento_id, tipo_nome, gruppo_lettera, indice_tipo, totale_tipo, codice_unita, scan_token, usato_at, created_at"
       )
+      .in("foglio_id", ids)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("produzione_fogli_ingresso_nc_foto")
+      .select("id, foglio_id, storage_path, file_name")
       .in("foglio_id", ids)
       .is("deleted_at", null)
       .order("created_at", { ascending: true }),
@@ -339,6 +349,23 @@ async function hydrateFogli(
     unitaBy.set(u.foglio_id, list);
   }
 
+  const ncFotoBy = new Map<string, FoglioIngressoNcFoto[]>();
+  const ncFotoData = ncFotoRows.error ? [] : (ncFotoRows.data ?? []);
+  for (const f of ncFotoData as Array<{
+    id: string;
+    foglio_id: string;
+    storage_path: string;
+    file_name: string;
+  }>) {
+    const list = ncFotoBy.get(f.foglio_id) ?? [];
+    list.push({
+      id: f.id,
+      path: f.storage_path,
+      fileName: f.file_name,
+    });
+    ncFotoBy.set(f.foglio_id, list);
+  }
+
   return rows.map((r) => {
     const f = r.fornitore_id ? fornMap.get(r.fornitore_id) : undefined;
     const m = r.materia_prima_id ? mpMap.get(r.materia_prima_id) : undefined;
@@ -367,6 +394,7 @@ async function hydrateFogli(
         : null,
       confezioni: confBy.get(r.id) ?? [],
       unita: unitaBy.get(r.id) ?? [],
+      fotoNc: ncFotoBy.get(r.id) ?? [],
     });
   });
 }
@@ -1006,6 +1034,66 @@ export async function createAutistaIngressoAction(raw: unknown): Promise<
   return {
     success: true,
     id: data.id,
+    label: `${data.nome} ${data.cognome}`.trim(),
+  };
+}
+
+export async function correggiAutistaIngressoAction(raw: unknown): Promise<
+  | { success: true; id: string; nome: string; cognome: string; label: string }
+  | { success: false; error: string }
+> {
+  const { auth } = await requireFoglioIngressoMpAccess();
+  const parsed = correggiAutistaSchema.safeParse(raw);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message ?? "Dati autista non validi.",
+    };
+  }
+  const v = parsed.data;
+  const supabase = await createClient();
+  const { data: prev, error: prevErr } = await supabase
+    .from("rubrica_contatti")
+    .select("id, nome, cognome")
+    .eq("id", v.id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (prevErr || !prev) {
+    return { success: false, error: prevErr?.message ?? "Autista non trovato." };
+  }
+  const precedente = prev as { id: string; nome: string; cognome: string };
+  const { data, error } = await supabase
+    .from("rubrica_contatti")
+    .update({
+      nome: v.nome,
+      cognome: v.cognome,
+      updated_by: auth.userId,
+    })
+    .eq("id", v.id)
+    .is("deleted_at", null)
+    .select("id, nome, cognome")
+    .single();
+  if (error || !data) {
+    return { success: false, error: error?.message ?? "Nome autista non aggiornato." };
+  }
+  void writeAuditLog({
+    entity_type: "rubrica_contatti",
+    entity_id: v.id,
+    action: "autista_rename",
+    actor_id: auth.userId,
+    summary: `Corretto nome autista da ${precedente.nome} ${precedente.cognome} a ${data.nome} ${data.cognome}`,
+    payload: {
+      nome_precedente: precedente.nome,
+      cognome_precedente: precedente.cognome,
+      nome: data.nome,
+      cognome: data.cognome,
+    },
+  });
+  return {
+    success: true,
+    id: data.id,
+    nome: data.nome,
+    cognome: data.cognome,
     label: `${data.nome} ${data.cognome}`.trim(),
   };
 }
@@ -2209,7 +2297,9 @@ export async function uploadIngressoMpFileAction(
     ? "mezzi"
     : kind.startsWith("carico")
       ? "carico"
-      : "ddt";
+      : kind.startsWith("nc")
+        ? "nc"
+        : "ddt";
   const path = `${folder}/${ownerId || auth.userId}/${Date.now()}-${kind}.${ext}`;
   const supabase = await createClient();
   const buf = new Uint8Array(await file.arrayBuffer());
@@ -2320,6 +2410,122 @@ export async function attachCaricoFotoFoglioAction(input: {
     actor_id: auth.userId,
     summary: `Foto carico lato ${input.lato} sul foglio ingresso MP`,
     payload: { lato: input.lato, path: input.path },
+  });
+  return { success: true };
+}
+
+export async function attachFoglioNcFotoAction(input: {
+  foglioId: string;
+  path: string;
+  fileName: string;
+}): Promise<
+  | { success: true; item: FoglioIngressoNcFoto }
+  | { success: false; error: string }
+> {
+  const { auth } = await requireFoglioIngressoMpAccess();
+  const foglioId = String(input.foglioId ?? "").trim();
+  const path = String(input.path ?? "").trim();
+  const fileName = String(input.fileName ?? "").trim();
+  if (!foglioId || !path) {
+    return { success: false, error: "Foto non conformità non valida." };
+  }
+  const supabase = await createClient();
+  const { data: foglio } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("id, documento_stato, firmato_at")
+    .eq("id", foglioId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!foglio) return { success: false, error: "Foglio non trovato." };
+  const row = foglio as {
+    documento_stato: string;
+    firmato_at: string | null;
+  };
+  if (row.documento_stato === "chiuso" || row.firmato_at) {
+    return { success: false, error: "Il foglio chiuso non è modificabile." };
+  }
+  const { data, error } = await supabase
+    .from("produzione_fogli_ingresso_nc_foto")
+    .insert({
+      foglio_id: foglioId,
+      storage_path: path,
+      file_name: fileName,
+      documento_stato: "registrato",
+      versione: 1,
+      created_by: auth.userId,
+      updated_by: auth.userId,
+    })
+    .select("id, storage_path, file_name")
+    .single();
+  if (error || !data) {
+    const msg = error?.message ?? "Foto non salvata.";
+    return {
+      success: false,
+      error: /produzione_fogli_ingresso_nc_foto|does not exist|schema cache/i.test(
+        msg
+      )
+        ? "Archivio foto non conformità non ancora disponibile sul database."
+        : msg,
+    };
+  }
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_nc_foto",
+    entity_id: data.id,
+    action: "create",
+    actor_id: auth.userId,
+    summary: "Caricata foto non conformità sul foglio ingresso MP",
+    payload: { foglio_id: foglioId, path, file_name: fileName },
+  });
+  return {
+    success: true,
+    item: {
+      id: data.id,
+      path: data.storage_path,
+      fileName: data.file_name,
+    },
+  };
+}
+
+export async function rimuoviFoglioNcFotoAction(input: {
+  foglioId: string;
+  fotoId: string;
+}): Promise<{ success: true } | { success: false; error: string }> {
+  const { auth } = await requireFoglioIngressoMpAccess();
+  const supabase = await createClient();
+  const { data: foglio } = await supabase
+    .from("produzione_fogli_ingresso_mp")
+    .select("id, documento_stato, firmato_at")
+    .eq("id", input.foglioId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!foglio) return { success: false, error: "Foglio non trovato." };
+  const row = foglio as {
+    documento_stato: string;
+    firmato_at: string | null;
+  };
+  if (row.documento_stato === "chiuso" || row.firmato_at) {
+    return { success: false, error: "Il foglio chiuso non è modificabile." };
+  }
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("produzione_fogli_ingresso_nc_foto")
+    .update({
+      deleted_at: now,
+      deleted_by: auth.userId,
+      updated_by: auth.userId,
+      updated_at: now,
+    })
+    .eq("id", input.fotoId)
+    .eq("foglio_id", input.foglioId)
+    .is("deleted_at", null);
+  if (error) return { success: false, error: error.message };
+  void writeAuditLog({
+    entity_type: "produzione_fogli_ingresso_nc_foto",
+    entity_id: input.fotoId,
+    action: "soft_delete",
+    actor_id: auth.userId,
+    summary: "Archiviata foto non conformità del foglio ingresso MP",
+    payload: { foglio_id: input.foglioId },
   });
   return { success: true };
 }
