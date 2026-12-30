@@ -31,7 +31,7 @@ import {
   type FornitoreIngressoOpt,
 } from "@/components/produzione/FornitoreIngressoScrematura";
 import { IngressoMpLottoEtichettaBox } from "@/components/produzione/IngressoMpLottoEtichettaBox";
-import { PageLoading } from "@/components/ui/BusyIndicator";
+import { BusySpinner, PageLoading } from "@/components/ui/BusyIndicator";
 import { SelectMenu } from "@/components/ui/SelectMenu";
 import {
   FOGLIO_INGRESSO_TEST_KEY,
@@ -90,8 +90,11 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const basePath = foglioIngressoBase(pathname);
   const [loading, setLoading] = useState(Boolean(foglioId));
   const [busy, setBusy] = useState(false);
+  const [salvandoParziale, setSalvandoParziale] = useState(false);
+  const [portaEsitoInAlto, setPortaEsitoInAlto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [avviso, setAvviso] = useState<string | null>(null);
+  const esitoRef = useRef<HTMLDivElement>(null);
   const [item, setItem] = useState<FoglioIngressoMp | null>(null);
 
   const [catalogReady, setCatalogReady] = useState(false);
@@ -160,6 +163,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   );
   const syncLottoSeq = useRef(0);
   const improntaLottoSincronizzata = useRef("");
+  const syncInCorsoRef = useRef<Promise<void> | null>(null);
 
   const fornitore = fornitori.find((f) => f.id === fornitoreId);
   const mezzoAzienda = fornitori.find((f) => f.id === mezzoAziendaId);
@@ -508,87 +512,102 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
     const impronta = `${arrivatoAt}|${improntaConfezioniIngresso(pronte)}`;
     if (impronta === improntaLottoSincronizzata.current) return;
     const seq = ++syncLottoSeq.current;
-    setBusy(true);
-    setError(null);
-    if (testMode) {
-      const res = await provaFoglioIngressoMpAction(
-        provaInput({ generaLotto: true })
-      );
-      if (seq !== syncLottoSeq.current) return;
-      setBusy(false);
-      if (!res.success) {
-        setError(res.error);
+    const lavoro = (async () => {
+      setError(null);
+      if (testMode) {
+        const res = await provaFoglioIngressoMpAction(
+          provaInput({ generaLotto: true })
+        );
+        if (seq !== syncLottoSeq.current) return;
+        if (!res.success) {
+          setError(res.error);
+          return;
+        }
+        setTestLotto(res.lottoCodice);
+        setTestLettera(res.lettera);
+        setTestUnita(res.unita);
+        segnaLottoSincronizzato(arrivatoAt, pronte);
+        setTestNotice(
+          `${res.messaggio} Lotto e fogli PDF aggiornati in anteprima, senza salvataggio.`
+        );
         return;
       }
-      setTestLotto(res.lottoCodice);
-      setTestLettera(res.lettera);
-      setTestUnita(res.unita);
-      segnaLottoSincronizzato(arrivatoAt, pronte);
-      setTestNotice(
-        `${res.messaggio} Lotto e fogli PDF aggiornati in anteprima, senza salvataggio.`
-      );
-      return;
-    }
-    if (!item?.id) {
-      setBusy(false);
-      return;
-    }
-    const res = await aggiornaLottoEFogliIngressoMpAction({
-      foglioId: item.id,
-      arrivatoAt,
-      confezioni: pronte,
-    });
-    if (seq !== syncLottoSeq.current) return;
-    setBusy(false);
-    if (!res.success) {
-      setError(res.error);
-      if (item) {
-        setArrivatoAt(isoToLocal(item.arrivatoAt));
-        setRighe(
-          item.confezioni.length
-            ? item.confezioni.map((r) => ({
-                confezionamentoId: r.confezionamentoId,
-                quantitaConfezioni: String(r.quantitaConfezioni),
-              }))
-            : [{ confezionamentoId: "", quantitaConfezioni: "" }]
-        );
-        segnaLottoSincronizzato(
-          isoToLocal(item.arrivatoAt),
-          item.confezioni.map((r) => ({
-            confezionamentoId: r.confezionamentoId,
-            quantitaConfezioni: r.quantitaConfezioni,
-          }))
-        );
+      if (!item?.id) return;
+      const res = await aggiornaLottoEFogliIngressoMpAction({
+        foglioId: item.id,
+        arrivatoAt,
+        confezioni: pronte,
+      });
+      if (seq !== syncLottoSeq.current) return;
+      if (!res.success) {
+        setError(res.error);
+        if (item) {
+          setArrivatoAt(isoToLocal(item.arrivatoAt));
+          setRighe(
+            item.confezioni.length
+              ? item.confezioni.map((r) => ({
+                  confezionamentoId: r.confezionamentoId,
+                  quantitaConfezioni: String(r.quantitaConfezioni),
+                }))
+              : [{ confezionamentoId: "", quantitaConfezioni: "" }]
+          );
+          segnaLottoSincronizzato(
+            isoToLocal(item.arrivatoAt),
+            item.confezioni.map((r) => ({
+              confezionamentoId: r.confezionamentoId,
+              quantitaConfezioni: r.quantitaConfezioni,
+            }))
+          );
+        }
+        return;
       }
-      return;
-    }
-    setItem(res.item);
-    setArrivatoAt(isoToLocal(res.item.arrivatoAt));
-    segnaLottoSincronizzato(
-      isoToLocal(res.item.arrivatoAt),
-      res.item.confezioni.map((r) => ({
-        confezionamentoId: r.confezionamentoId,
-        quantitaConfezioni: r.quantitaConfezioni,
-      }))
-    );
-    void peekIngressoMpLetteraAction().then((peek) => {
-      if (peek.success) {
-        setPeekLettera(peek.lettera);
-        setPeekPrimoNumero(peek.prossimoNumero);
-      }
-    });
-    if (
-      res.item.lottoCodice &&
-      item.lottoCodice &&
-      res.item.lottoCodice !== item.lottoCodice
-    ) {
-      setAvviso(
-        `Lotto aggiornato a ${res.item.lottoCodice}. I fogli PDF sono stati ricalcolati.`
+      setItem(res.item);
+      setArrivatoAt(isoToLocal(res.item.arrivatoAt));
+      segnaLottoSincronizzato(
+        isoToLocal(res.item.arrivatoAt),
+        res.item.confezioni.map((r) => ({
+          confezionamentoId: r.confezionamentoId,
+          quantitaConfezioni: r.quantitaConfezioni,
+        }))
       );
-    } else {
-      setAvviso("Fogli PDF aggiornati.");
+      void peekIngressoMpLetteraAction().then((peek) => {
+        if (peek.success) {
+          setPeekLettera(peek.lettera);
+          setPeekPrimoNumero(peek.prossimoNumero);
+        }
+      });
+      if (
+        res.item.lottoCodice &&
+        item.lottoCodice &&
+        res.item.lottoCodice !== item.lottoCodice
+      ) {
+        setAvviso(
+          `Lotto aggiornato a ${res.item.lottoCodice}. I fogli PDF sono stati ricalcolati.`
+        );
+      } else {
+        setAvviso("Fogli PDF aggiornati.");
+      }
+    })();
+    syncInCorsoRef.current = lavoro;
+    try {
+      await lavoro;
+    } finally {
+      if (syncInCorsoRef.current === lavoro) syncInCorsoRef.current = null;
     }
   }
+
+  function scorriEsitoInAlto() {
+    window.requestAnimationFrame(() => {
+      esitoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  useEffect(() => {
+    if (!portaEsitoInAlto) return;
+    scorriEsitoInAlto();
+    setPortaEsitoInAlto(false);
+  }, [portaEsitoInAlto, avviso, error, testNotice]);
 
   async function salva(): Promise<FoglioIngressoMp | null> {
     setBusy(true);
@@ -618,22 +637,32 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   }
 
   async function salvaParziale() {
-    const saved = await salva();
-    if (testMode) {
-      setTestNotice((cur) =>
-        cur
-          ? `${cur} Resterebbe aperto su Nuovo.`
-          : "Controlli ok. Resterebbe aperto su Nuovo, senza salvataggio."
-      );
-      return;
-    }
-    if (!saved) return;
+    if (salvandoParziale) return;
+    setSalvandoParziale(true);
+    setAvviso(null);
     setError(null);
-    setAvviso(
-      ddtInAttesa
-        ? "DDT salvato."
-        : "Salvataggio parziale eseguito. Il foglio resta aperto."
-    );
+    try {
+      if (syncInCorsoRef.current) await syncInCorsoRef.current;
+      const saved = await salva();
+      if (testMode) {
+        setTestNotice((cur) =>
+          cur
+            ? `${cur} Resterebbe aperto su Nuovo.`
+            : "Controlli ok. Resterebbe aperto su Nuovo, senza salvataggio."
+        );
+        setPortaEsitoInAlto(true);
+        return;
+      }
+      if (!saved) {
+        setPortaEsitoInAlto(true);
+        return;
+      }
+      setError(null);
+      setAvviso(ddtInAttesa ? "DDT salvato." : "Salvato parziale");
+      setPortaEsitoInAlto(true);
+    } finally {
+      setSalvandoParziale(false);
+    }
   }
 
   function campiFirmaCorrenti() {
@@ -1002,6 +1031,23 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           </div>
         </div>
       ) : null}
+      <div ref={esitoRef} className="scroll-mt-20 space-y-3">
+        {error ? (
+          <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {error}
+          </p>
+        ) : null}
+        {avviso ? (
+          <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+            {avviso}
+          </p>
+        ) : null}
+        {testNotice ? (
+          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            {testNotice}
+          </p>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold">
@@ -1035,11 +1081,6 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
           Modalità test di questa pagina: validazioni, anteprima lotto e
           allegati restano locali. Nessuna scrittura su database, storage o
           registro audit.
-        </p>
-      ) : null}
-      {testNotice ? (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          {testNotice}
         </p>
       ) : null}
       {item ? (
@@ -1082,17 +1123,6 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
             </>
           ) : null}{" "}
           Visibile nello Storico e in Archivio.
-        </p>
-      ) : null}
-
-      {error ? (
-        <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-          {error}
-        </p>
-      ) : null}
-      {avviso ? (
-        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
-          {avviso}
         </p>
       ) : null}
 
@@ -1719,11 +1749,21 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         {!locked || ddtInAttesa ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={salvandoParziale}
+            aria-busy={salvandoParziale}
             onClick={() => void salvaParziale()}
-            className="rounded-lg border border-[var(--border)] px-4 py-2 text-sm"
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-70"
           >
-            {ddtInAttesa ? "Salva DDT" : "Salva Parziale"}
+            {salvandoParziale ? (
+              <>
+                <BusySpinner />
+                Salvataggio…
+              </>
+            ) : ddtInAttesa ? (
+              "Salva DDT"
+            ) : (
+              "Salva Parziale"
+            )}
           </button>
         ) : null}
       </div>
