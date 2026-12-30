@@ -2,7 +2,7 @@
 
 Data: 30/12/2026  
 Branch: `main`  
-Ultimo commit di questo lavoro: `e4e339e2b8d4`  
+Ultimo commit di questo lavoro: `49d718bcc294`  
 Produzione gestionale: https://www.opuntiaindustry.com/app  
 I vecchi indirizzi `/haccp` di home, foglio e Chat reindirizzano al gestionale.
 
@@ -57,7 +57,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
 | Menu hamburger smartphone | — | Un solo menu del gestionale. Niente errore all’apertura. Da telefono restano solo le voci attive | `a4e3cd808a88` |
 | Menu hamburger aree pronte | — | Su smartphone e tablet restano solo Chat e Produzione (Foglio Ingresso MP e registri HACCP). Il resto, icone comprese, è nascosto | `e4e339e2b8d4` |
-| Foglio ingresso: confezionamento, un foglio aperto, DDT in attesa | A | Confezionamento modificabile fino alla firma. Nuovo riapre il foglio non firmato. Firma possibile con DDT in attesa | da registrare dopo il push |
+| Foglio ingresso: confezionamento, un foglio aperto, DDT in attesa | A | Confezionamento modificabile fino alla firma. Nuovo riapre il foglio non firmato. Firma possibile con DDT in attesa | `49d718bcc294` |
 
 ### Regole già in vigore
 
