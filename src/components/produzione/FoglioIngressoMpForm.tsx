@@ -90,6 +90,7 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   const [loading, setLoading] = useState(Boolean(foglioId));
   const [busy, setBusy] = useState(false);
   const [salvandoParziale, setSalvandoParziale] = useState(false);
+  const [firmando, setFirmando] = useState(false);
   const [portaEsitoInAlto, setPortaEsitoInAlto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [avviso, setAvviso] = useState<string | null>(null);
@@ -791,10 +792,12 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
   ]);
 
   async function firmaDocumento() {
+    if (firmando) return;
     setError(null);
     setTestNotice(null);
     if (!lottoMostrato) {
       setError("Genera prima il codice lotto.");
+      setPortaEsitoInAlto(true);
       return;
     }
     const mancanti = campiFirmaCorrenti();
@@ -805,43 +808,54 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
       return;
     }
     setCampiRossi([]);
-    if (testMode) {
-      setBusy(true);
-      const res = await provaFoglioIngressoMpAction(
-        provaInput({
-          generaLotto: !lottoMostrato,
-          chiudi: true,
-        })
-      );
-      setBusy(false);
-      if (!res.success) {
-        setError(res.error);
+    setFirmando(true);
+    try {
+      if (syncInCorsoRef.current) await syncInCorsoRef.current;
+      if (testMode) {
+        const res = await provaFoglioIngressoMpAction(
+          provaInput({
+            generaLotto: !lottoMostrato,
+            chiudi: true,
+          })
+        );
+        if (!res.success) {
+          setError(res.error);
+          setPortaEsitoInAlto(true);
+          setFirmando(false);
+          return;
+        }
+        setTestNotice(
+          `${res.messaggio} Andrebbe in ${
+            ddtProduttore.trim() && ddtFilePath ? "Storico" : "Aperti, con DDT in attesa"
+          }, senza salvataggio.`
+        );
+        setPortaEsitoInAlto(true);
+        setFirmando(false);
         return;
       }
-      setTestNotice(
-        `${res.messaggio} Andrebbe in ${
-          ddtProduttore.trim() && ddtFilePath ? "Storico" : "Aperti, con DDT in attesa"
-        }, senza salvataggio.`
+      const savedRes = await saveFoglioIngressoMpAction(payload);
+      if (!savedRes.success) {
+        setError(savedRes.error);
+        setPortaEsitoInAlto(true);
+        setFirmando(false);
+        return;
+      }
+      applyItem(savedRes.item);
+      const closed = await chiudiFoglioIngressoMpAction(savedRes.item.id);
+      if (!closed.success) {
+        setError(closed.error);
+        setPortaEsitoInAlto(true);
+        setFirmando(false);
+        return;
+      }
+      router.push(
+        closed.ddtInAttesa ? `${basePath}/aperti` : `${basePath}/storico`
       );
-      return;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Firma non riuscita.");
+      setPortaEsitoInAlto(true);
+      setFirmando(false);
     }
-    setBusy(true);
-    const savedRes = await saveFoglioIngressoMpAction(payload);
-    if (!savedRes.success) {
-      setBusy(false);
-      setError(savedRes.error);
-      return;
-    }
-    applyItem(savedRes.item);
-    const closed = await chiudiFoglioIngressoMpAction(savedRes.item.id);
-    setBusy(false);
-    if (!closed.success) {
-      setError(closed.error);
-      return;
-    }
-    router.push(
-      closed.ddtInAttesa ? `${basePath}/aperti` : `${basePath}/storico`
-    );
   }
 
   async function genera() {
@@ -1857,17 +1871,25 @@ export function FoglioIngressoMpForm({ foglioId, firmatarioNome = "" }: Props) {
         {!locked && lottoMostrato ? (
           <button
             type="button"
-            disabled={busy}
+            disabled={firmando || salvandoParziale}
+            aria-busy={firmando}
             onClick={() => void firmaDocumento()}
-            className="rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white"
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white disabled:opacity-70"
           >
-            Firma documento
+            {firmando ? (
+              <>
+                <BusySpinner className="border-white border-t-transparent" />
+                Firma in corso…
+              </>
+            ) : (
+              "Firma documento"
+            )}
           </button>
         ) : null}
         {!locked || ddtInAttesa ? (
           <button
             type="button"
-            disabled={salvandoParziale}
+            disabled={salvandoParziale || firmando}
             aria-busy={salvandoParziale}
             onClick={() => void salvaParziale()}
             className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] px-4 py-2 text-sm disabled:opacity-70"
