@@ -128,6 +128,11 @@ import {
   type PageAccessMap,
 } from "@/lib/auth/page-access";
 import type { ProfileStatoOperativo } from "@/lib/auth/stato-operativo";
+import {
+  APP_MOBILE_MENU_MQ,
+  areaVisibileMenuAppMobile,
+  filtraSezioniMenuAppMobile,
+} from "@/lib/app-mobile/aree-pronte";
 import type { AreaSlug, UserArea } from "@/types/database";
 
 const SIDEBAR_COLLAPSED_KEY = "opuntia.sidebar.collapsed";
@@ -709,7 +714,7 @@ export function AppSidebar({
   }, []);
 
   useLayoutEffect(() => {
-    const mq = window.matchMedia("(max-width: 767px)");
+    const mq = window.matchMedia(APP_MOBILE_MENU_MQ);
     const sync = () => setMenuMobile(mq.matches);
     sync();
     mq.addEventListener("change", sync);
@@ -1215,9 +1220,13 @@ export function AppSidebar({
     return out;
   }
   const showWebRow =
+    !menuMobile &&
     showWeb &&
     webSections.length > 0 &&
     (!applyPageFilter || isNavPathVisible(WEB_AREA_ACCESS_KEY, pageAccess));
+  const areeMenu = menuMobile
+    ? sortedAreas.filter((area) => areaVisibileMenuAppMobile(area.slug))
+    : sortedAreas;
 
   function areaToggle(
     areaKey: string,
@@ -1317,7 +1326,7 @@ export function AppSidebar({
               { type: "web" } | { type: "area"; area: (typeof sortedAreas)[number] }
             > = [];
             let webDone = false;
-            for (const area of sortedAreas) {
+            for (const area of areeMenu) {
               rows.push({ type: "area", area });
               if (area.slug === "ricerca-sviluppo" && showWebRow) {
                 rows.push({ type: "web" });
@@ -1426,8 +1435,12 @@ export function AppSidebar({
                           spedizioneAttesaCount
                         )
                       : treeSectionsFiltered;
-            const treeSections = treeSectionsBase
-              ? filtraVociMobile(treeSectionsBase)
+            const treeSectionsReady =
+              menuMobile && treeSectionsBase
+                ? filtraSezioniMenuAppMobile(area.slug, treeSectionsBase)
+                : treeSectionsBase;
+            const treeSections = treeSectionsReady
+              ? filtraVociMobile(treeSectionsReady)
               : null;
             const toneChildren = toneChildrenForArea(area.slug);
             const areaTone = testMenuMode
@@ -1621,22 +1634,24 @@ export function AppSidebar({
           })}
         </ul>
       </nav>
-      <div className={`border-t border-slate-700 ${rail ? "p-1.5" : "p-3"}`}>
-        <Link
-          href="/app/scarica-app"
-          prefetch
-          title="Scarica l'app"
-          aria-label="Scarica l'app"
-          className={`flex items-center gap-2 ${itemClass(
-            pathname === "/app/scarica-app" || pathname.startsWith("/app/scarica-app/"),
-            false,
-            rail
-          )}`}
-        >
-          <FaDownload className="h-4 w-4 shrink-0" />
-          {rail ? null : <span className="truncate">Scarica l&apos;app</span>}
-        </Link>
-      </div>
+      {menuMobile ? null : (
+        <div className={`border-t border-slate-700 ${rail ? "p-1.5" : "p-3"}`}>
+          <Link
+            href="/app/scarica-app"
+            prefetch
+            title="Scarica l'app"
+            aria-label="Scarica l'app"
+            className={`flex items-center gap-2 ${itemClass(
+              pathname === "/app/scarica-app" || pathname.startsWith("/app/scarica-app/"),
+              false,
+              rail
+            )}`}
+          >
+            <FaDownload className="h-4 w-4 shrink-0" />
+            {rail ? null : <span className="truncate">Scarica l&apos;app</span>}
+          </Link>
+        </div>
+      )}
     </aside>
   );
 }

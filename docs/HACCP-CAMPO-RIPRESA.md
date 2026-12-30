@@ -27,7 +27,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 - A fine area: verifica, commit e push su `main`.
 - `HACCP_CAMPO_MODALITA_TEST = true`: i salvataggi restano di prova.
 - Telefono e desktop usano lo stesso gestionale `/app`, con lo stesso login e il codice via email.
-- Da smartphone il menu è quello del gestionale, adattato allo schermo. L’hamburger apre un solo menu, senza errore, e mostra solo le voci attive. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
+- Da smartphone e tablet il menu hamburger mostra solo Chat e Produzione (Foglio Ingresso MP e registri HACCP dell’app). Le altre aree e icone restano nascoste. Sul desktop il menu resta completo. I registri HACCP restanti possono ancora avere la grafica temporanea finché non vengono convertiti.
 - Foglio Ingresso MP: `/app/produzione/foglio-ingresso-mp`. Chat: `/app/chat`, stesse cartelle del gestionale. Token in `chat_fcm_tokens`.
 - APK e icona iPhone aprono il gestionale.
 - Scarica l'app sta nel menu del gestionale, dopo il login. I vecchi link pubblici di installazione non scaricano piu. Se il login e gia fatto, l'app riprende quella sessione.
@@ -56,6 +56,7 @@ Le funzioni SQL HACCP sono già attive sul database remoto `nyasasvodykownieypzl
 | Scarica l'app dopo il login | A | Voce nel menu. Scarico interno. L'app riprende la sessione gia aperta. APK 1.1.3 | `5eec33fb1d0c` |
 | Firma foglio: campi rossi e scroll | A | Se manca un dato, Firma documento cerchia in rosso i campi e porta in alto il primo in sequenza | `4ce101f03f69` |
 | Menu hamburger smartphone | — | Un solo menu del gestionale. Niente errore all’apertura. Da telefono restano solo le voci attive | `a4e3cd808a88` |
+| Menu hamburger aree pronte | — | Su smartphone e tablet restano solo Chat e Produzione (Foglio Ingresso MP e registri HACCP). Il resto, icone comprese, è nascosto | da registrare dopo il push |
 
 ### Regole già in vigore
 

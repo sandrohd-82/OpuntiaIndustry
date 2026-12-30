@@ -1,3 +1,4 @@
+import { isNavBranch, type NavItem } from "@/lib/areas/nav-tree";
 import { HACCP_CAMPO_REGISTRI_OPERATIVI } from "@/lib/haccp-campo/tipi";
 
 export type AppMobileFoglia = {
@@ -60,6 +61,53 @@ export const APP_MOBILE_AREE_PRONTE: readonly AppMobileRamo[] = [
     ],
   },
 ];
+
+/** Schermi sotto `lg`: hamburger di smartphone e tablet. */
+export const APP_MOBILE_MENU_MQ = "(max-width: 1023px)";
+
+const APP_MOBILE_AREE_MENU = new Set(["chat", "produzione"]);
+
+/** Aree visibili nel menu hamburger di smartphone e tablet. */
+export function areaVisibileMenuAppMobile(slug: string): boolean {
+  return APP_MOBILE_AREE_MENU.has(slug);
+}
+
+function filtraVociPronte(
+  items: readonly NavItem[],
+  vociPronte: readonly AppMobileVoce[]
+): NavItem[] {
+  const allowed = new Map(vociPronte.map((voce) => [voce.slug, voce]));
+  const out: NavItem[] = [];
+  for (const item of items) {
+    const voce = allowed.get(item.slug);
+    if (!voce) continue;
+    if (isNavBranch(item) && isAppMobileRamo(voce)) {
+      out.push({
+        ...item,
+        children: filtraVociPronte(item.children, voce.children),
+      });
+      continue;
+    }
+    if (!isNavBranch(item) && !isAppMobileRamo(voce)) {
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+/**
+ * Sotto-voci del menu hamburger.
+ * Produzione tiene solo Foglio Ingresso MP e i registri HACCP dell'app.
+ */
+export function filtraSezioniMenuAppMobile(
+  areaSlug: string,
+  sections: readonly NavItem[]
+): NavItem[] {
+  if (areaSlug !== "produzione") return [...sections];
+  const ramo = APP_MOBILE_AREE_PRONTE.find((area) => area.slug === "produzione");
+  if (!ramo) return [];
+  return filtraVociPronte(sections, ramo.children);
+}
 
 export const APP_MOBILE_SCORCIATOIE: readonly AppMobileFoglia[] = [
   { slug: "oggi", label: "Oggi", href: "/haccp" },
